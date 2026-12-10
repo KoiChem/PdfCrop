@@ -54,8 +54,8 @@ async () => {
         for(const f of plan.frames){eq('physical width preserved',f.width,297.637795);eq('physical height preserved',f.height,84.188976);}
         undo();eq('undo bulk copy',state.cropBoxes[1],null);redo();eq('redo bulk copy',state.cropBoxes[1].w,600);
         const busyCopy=copyBoxToAll();
-        document.getElementById('btn-export-pdf').focus();
-        eq('copy prevents keyboard export focus',document.activeElement.id==='btn-export-pdf',false);
+        document.getElementById('btn-preview').focus();
+        eq('copy prevents keyboard export focus',document.activeElement.id==='btn-preview',false);
         await busyCopy;
         checks.push('physical frame copy and Undo Redo');
         state.cropBoxes=[{x:30,y:42,w:300,h:84},null,null,null,null,null];
@@ -119,11 +119,11 @@ async () => {
         checks.push('single source identity');
         let release;const delayed=new File([await a.arrayBuffer()],'delayed.pdf',{type:'application/pdf'});
         delayed.arrayBuffer=()=>new Promise(r=>{release=r;});
-        document.getElementById('btn-export-pdf').focus();
+        document.getElementById('btn-preview').focus();
         const replacement=processFiles([delayed]);
-        eq('load clears previously focused export',document.activeElement.id==='btn-export-pdf',false);
-        document.getElementById('btn-export-pdf').focus();
-        eq('load prevents keyboard export focus',document.activeElement.id==='btn-export-pdf',false);
+        eq('load clears previously focused export',document.activeElement.id==='btn-preview',false);
+        document.getElementById('btn-preview').focus();
+        eq('load prevents keyboard export focus',document.activeElement.id==='btn-preview',false);
         eq('second load while busy rejected',await processFiles([a]),false);
         release(await a.arrayBuffer());await replacement;
         eq('controls restored after load',document.getElementById('toolbar').inert,false);

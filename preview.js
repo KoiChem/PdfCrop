@@ -28,7 +28,7 @@ function updateOutputPreviewControls() {
 }
 
 async function openOutputPreview() {
-    if (!captureOutputSettings().frames.length) return alert('対象ページに抽出枠が設定されていません。');
+    if (!state.pdfDoc) return;
     const p=outputPreview;
     stopOutputPreviewRender(); clearOutputPreviewCache();
     p.plan=null; p.pageIndex=0; p.error=false;
@@ -47,11 +47,20 @@ async function refreshOutputPreview() {
     p.error=false; p.stage.setAttribute('aria-busy','true'); p.status.textContent='配置を計算中…';
     p.plan=null; updateOutputPreviewControls();
     try {
-        const plan=await buildOutputPlan();
+        const settings=captureOutputSettings();
+        if (!settings.frames.length) {
+            p.canvas.width=0; p.canvas.height=0;
+            p.stage.setAttribute('aria-busy','false');
+            document.getElementById('preview-summary').textContent='';
+            p.status.textContent='出力できる切り出し枠がありません。';
+            return;
+        }
+        const plan=await buildOutputPlan(settings);
         if (revision!==p.revision || !p.dialog.open) return;
+        plan.prefix=prefixInput.value || 'crop';
         p.plan=plan; p.pageIndex=Math.min(p.pageIndex,plan.pageCount-1);
         const scale=plan.scale===1 ? '原寸100%' : `縮小${(plan.scale*100).toFixed(1)}%`;
-        document.getElementById('preview-summary').textContent=`全${plan.frames.length}枠 → ${plan.pageCount}ページ · ${scale}${plan.rosterWarning ? ' · ' + plan.rosterWarning : ''}`;
+        document.getElementById('preview-summary').textContent=`全${plan.frames.length}枠 → ${plan.pageCount}ページ · ${scale}`;
         await showOutputPreviewPage(p.pageIndex);
     } catch (error) {
         if (revision!==p.revision || !p.dialog.open) return;
@@ -125,6 +134,14 @@ document.getElementById('preview-roster').addEventListener('change', event => {
     document.getElementById('print-roster').checked = event.target.checked;
     syncPageTools();
     void refreshOutputPreview();
+});
+for (const id of ['btn-scope-all', 'btn-scope-current']) {
+    document.getElementById(id).addEventListener('click', () => {
+        if (outputPreview.dialog.open) void refreshOutputPreview();
+    });
+}
+prefixInput.addEventListener('input', () => {
+    if (outputPreview.plan) outputPreview.plan.prefix=prefixInput.value || 'crop';
 });
 outputPreview.select.addEventListener('change',()=>{
     document.getElementById('layout-select').value=outputPreview.select.value;

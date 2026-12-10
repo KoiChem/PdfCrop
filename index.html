@@ -212,6 +212,41 @@
         #roster-review { max-height: 30vh; overflow: auto; }
         #roster-review table { width: 100%; text-align: left; overflow-wrap: anywhere; }
         #output-warning, #roster-status { color: #8a3500; }
+        :root { color-scheme: light; --ink: #172537; --blue: #234a91; --tint: #eaf1ff; --line: #b8c5d4; }
+        body { background: #f1f4f8; color: var(--ink); accent-color: var(--blue); }
+        button, select, input[type="text"], input[type="number"] { color: var(--ink); border-color: var(--line); border-radius: 6px; }
+        button { background: #fff; min-height: 36px; padding: 5px 10px; }
+        button:hover:not(:disabled) { background: #f0f4fb; }
+        :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+        .toggle-btn.active, .pin-btn.active { background: var(--tint); color: var(--blue); border-color: var(--blue); font-weight: 700; }
+        .pin-btn.active svg { stroke: var(--blue); fill: var(--blue); }
+        .primary-btn, .primary-btn:hover:not(:disabled) { color: white; background: var(--blue); border-color: var(--blue); font-weight: 700; }
+        .primary-btn:hover:not(:disabled) { background: #19366b; }
+        .toolbar-main > .toolbar-section:first-child { width: 100%; }
+        #btn-preview { margin-inline-start: auto; }
+        .list-mode #source-file-control:has(option:only-child) { display: none; }
+        #editor-controls { flex-basis: 100%; border-top: 1px solid #e0e6ef; padding-top: 8px; }
+        .list-controls { margin-bottom: 8px; }
+        .control-group, .toggle-group { gap: 8px; }
+        #page-grid { --thumb: 170px; }
+        .page-card { border-color: var(--line); border-radius: 9px; }
+        .page-card[aria-current="page"] { outline-color: var(--blue); }
+        .page-card-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; }
+        .page-card-header label { display: inline-flex; align-items: center; gap: 3px; min-height: 32px; }
+        .page-source { font-size: 12px; color: #465873; }
+        .page-thumb { aspect-ratio: 4 / 5; background: #e9eef5; }
+        .page-thumb canvas { object-fit: contain; }
+        .page-frame { font-size: 12px; color: #854400; }
+        #preview-summary { flex-basis: 100%; }
+        #preview-stage { min-height: 100px; }
+        #output-preview-dialog { overflow: auto; }
+        #output-warning, #roster-status { color: #854400; }
+        @media (max-width: 520px) {
+            button, .toolbar button, #output-preview-dialog button, .page-card-header label { min-height: 44px; }
+            .toolbar-main { gap: 8px; }
+            #page-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--thumb)), 1fr)); }
+            .preview-header, .preview-controls, .preview-footer { padding: 8px 12px; gap: 8px; }
+        }
     </style>
     <!-- ライブラリ読み込み -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -225,12 +260,6 @@
     <div class="toolbar-main">
         <div class="toolbar-section" role="group" aria-label="ファイル">
             <div class="control-group">
-                <button id="btn-undo" class="icon-btn" title="元に戻す (Ctrl+Z)" aria-label="元に戻す" disabled>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7v6h6"></path><path d="M21 17a9 9 0 00-9-9 9 9 0 00-6 2.3L3 13"></path></svg>
-                </button>
-                <button id="btn-redo" class="icon-btn" title="やり直し (Ctrl+Y)" aria-label="やり直す" disabled>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 7v6h-6"></path><path d="M3 17a9 9 0 019-9 9 9 0 016 2.3l3 2.7"></path></svg>
-                </button>
                 <button id="btn-open" title="PDFを最大10ファイル・合計100ページまで開く (Ctrl+O)">PDFを開く</button>
                 <button id="view-editor" class="toggle-btn active" aria-pressed="true">切り出し編集</button>
                 <button id="view-pages" class="toggle-btn" aria-pressed="false" disabled>ページ一覧</button>
@@ -239,14 +268,7 @@
             <label id="source-file-control" hidden>ファイル:
                 <select id="source-file-select" aria-label="元ファイル"></select>
             </label>
-            <label>元用紙:
-                <select id="source-paper-select" title="元ページ全体を選んだ用紙サイズとして扱います。PDFの設定どおりではPDF内の寸法を使います。">
-                    <option value="a4_portrait" selected>A4縦</option>
-                    <option value="a3_landscape">A3横</option>
-                    <option value="b4_landscape">B4横</option>
-                    <option value="pdf">PDFの設定どおり</option>
-                </select>
-            </label>
+            <button id="btn-preview" class="primary-btn" disabled>出力プレビュー</button>
         </div>
     <button id="btn-pin" class="pin-btn active" title="メニューバーの固定切替" aria-label="メニューバーの固定切替" aria-pressed="true">
         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -255,6 +277,22 @@
         </svg>
     </button>
         <div class="toolbar-section" role="group" aria-label="枠の編集" id="editor-controls">
+            <div class="control-group">
+                <button id="btn-undo" class="icon-btn" title="元に戻す (Ctrl+Z)" aria-label="元に戻す" disabled>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7v6h6"></path><path d="M21 17a9 9 0 00-9-9 9 9 0 00-6 2.3L3 13"></path></svg>
+                </button>
+                <button id="btn-redo" class="icon-btn" title="やり直し (Ctrl+Y)" aria-label="やり直す" disabled>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 7v6h-6"></path><path d="M3 17a9 9 0 019-9 9 9 0 016 2.3l3 2.7"></path></svg>
+                </button>
+            </div>
+            <label>元用紙:
+                <select id="source-paper-select" title="元ページ全体を選んだ用紙サイズとして扱います。PDFの設定どおりではPDF内の寸法を使います。">
+                    <option value="a4_portrait" selected>A4縦</option>
+                    <option value="a3_landscape">A3横</option>
+                    <option value="b4_landscape">B4横</option>
+                    <option value="pdf">PDFの設定どおり</option>
+                </select>
+            </label>
             <div class="control-group">
                 <button id="btn-first" disabled>先頭</button>
                 <button id="btn-prev" disabled>前へ</button>
@@ -278,14 +316,7 @@
             </div>
         </div>
     </div>
-    <div class="toolbar-output" role="group" aria-label="出力">
-        <div class="control-group">
-            <span>出力:</span>
-            <div class="toggle-group">
-                <button id="btn-scope-all" class="toggle-btn active" aria-pressed="true" disabled>一括出力</button>
-                <button id="btn-scope-current" class="toggle-btn" aria-pressed="false" disabled>このページ</button>
-            </div>
-        </div>
+    <div hidden>
         <label>レイアウト:
             <select id="layout-select">
                 <option value="single" selected>1枠1枚</option>
@@ -294,14 +325,6 @@
             </select>
         </label>
         <label id="print-roster-control" hidden><input type="checkbox" id="print-roster">番号・氏名を印字</label>
-        <span id="output-count" role="status"></span>
-        <span id="output-warning" role="status"></span>
-        <label>保存名: <input type="text" id="prefix-input" value="crop" style="width: 100px;"></label>
-        <div class="export-actions">
-            <button id="btn-preview" disabled>出力プレビュー</button>
-            <button id="btn-export-pdf" class="export-btn" disabled>PDF保存</button>
-            <button id="btn-export-jpg" class="export-btn" disabled>JPG保存</button>
-        </div>
     </div>
 </div>
 
@@ -390,9 +413,18 @@
 
 <section id="page-list" aria-label="ページ一覧" hidden>
     <div class="list-controls">
-        <label>サムネイルサイズ <input type="range" id="thumb-size" min="120" max="320" value="180" step="10"></label>
-        <button id="pages-all">全選択</button>
-        <button id="pages-none">全解除</button>
+        <div class="control-group" role="group" aria-label="サムネイル表示">
+            <button id="thumb-page" class="toggle-btn active" aria-pressed="true">ページ全体</button>
+            <button id="thumb-crop" class="toggle-btn" aria-pressed="false">枠内を拡大</button>
+        </div>
+        <label>カードサイズ <input type="range" id="thumb-size" min="120" max="320" value="170" step="10"></label>
+    </div>
+    <div class="list-controls">
+        <div class="control-group">
+            <button id="pages-all">全選択</button>
+            <button id="pages-none">全解除</button>
+        </div>
+        <span id="output-count" role="status"></span>
         <button id="roster-open">名簿</button>
     </div>
     <div id="page-grid"></div>
@@ -404,7 +436,7 @@
     <p id="roster-status" role="status"></p>
     <div id="roster-review"></div>
     <div class="roster-actions">
-        <button id="roster-apply">登録</button>
+        <button id="roster-apply" class="primary-btn">登録</button>
         <button id="roster-clear">名簿を解除</button>
         <button id="roster-close">閉じる</button>
     </div>
@@ -416,6 +448,15 @@
         <button id="preview-close" autofocus>閉じる</button>
     </div>
     <div class="preview-controls">
+        <div class="control-group">
+            <span>出力:</span>
+            <div class="toggle-group">
+                <button id="btn-scope-all" class="toggle-btn active" aria-pressed="true" disabled>一括出力</button>
+                <button id="btn-scope-current" class="toggle-btn" aria-pressed="false" disabled>このページ</button>
+            </div>
+        </div>
+        <label>保存名: <input type="text" id="prefix-input" value="crop" style="width: 100px;"></label>
+        <span id="output-warning" role="status"></span>
         <label>レイアウト:
             <select id="preview-layout-select">
                 <option value="single">1枠1枚</option>
@@ -437,13 +478,13 @@
             <button id="preview-next">次へ</button>
         </div>
         <div class="control-group">
-            <button id="preview-save-pdf" class="export-btn">PDF保存</button>
+            <button id="preview-save-pdf" class="primary-btn">PDF保存</button>
             <button id="preview-save-jpg" class="export-btn">JPG保存</button>
         </div>
     </div>
 </dialog>
 
-<script src="output.js?v=20261210-1"></script>
+<script src="output.js?v=20261210-2"></script>
 <script>
     // 状態管理
     const state = {
@@ -521,8 +562,6 @@
 
     document.getElementById('btn-copy-all').addEventListener('click', copyBoxToAll);
     document.getElementById('page-sides-select').addEventListener('change', updateCopyButtonLabels);
-    document.getElementById('btn-export-pdf').addEventListener('click', exportPDF);
-    document.getElementById('btn-export-jpg').addEventListener('click', exportJPGs);
 
     // 枠近傍のコピーボタンイベント
     document.getElementById('btn-box-copy-all').addEventListener('click', (e) => {
@@ -815,8 +854,6 @@
 
         document.getElementById('btn-copy-all').disabled = !hasDoc;
         document.getElementById('btn-preview').disabled = !hasDoc;
-        document.getElementById('btn-export-pdf').disabled = !hasDoc;
-        document.getElementById('btn-export-jpg').disabled = !hasDoc;
         btnScopeAll.disabled = !hasDoc;
         btnScopeCurrent.disabled = !hasDoc;
         syncPageTools();
@@ -1059,8 +1096,8 @@
     }
 
 </script>
-<script src="documents.js?v=20261210-1"></script>
-<script src="pages.js?v=20261210-1"></script>
-<script src="preview.js?v=20261210-1"></script>
+<script src="documents.js?v=20261210-2"></script>
+<script src="pages.js?v=20261210-2"></script>
+<script src="preview.js?v=20261210-2"></script>
 </body>
 </html>

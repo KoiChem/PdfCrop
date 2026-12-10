@@ -4,6 +4,7 @@ const pageGrid = pageTool('page-grid');
 const rosterDialog = pageTool('roster-dialog');
 const rosterPaste = pageTool('roster-paste');
 let thumbnailObserver;
+let cropThumbnails = false;
 let thumbnailTask;
 let thumbnailRevision = 0;
 let pendingThumbnails = new Set();
@@ -24,15 +25,27 @@ async function drawPendingThumbnails() {
             pendingThumbnails.delete(card);
             const revision = thumbnailRevision;
             const doc = state.pdfDoc;
+            if (card.dataset.rendered) continue;
             try {
                 const page = await doc.getPage(Number(card.dataset.page));
                 if (revision !== thumbnailRevision) continue;
                 const surface = card.querySelector('canvas');
                 const base = page.getViewport({scale: 1});
-                const viewport = page.getViewport({scale: 480 / Math.max(base.width, base.height)});
-                surface.width = Math.ceil(viewport.width);
-                surface.height = Math.ceil(viewport.height);
-                thumbnailTask = page.render({canvasContext: surface.getContext('2d'), viewport});
+                const box = cropThumbnails && state.cropBoxes[Number(card.dataset.page) - 1];
+                const zoom = state.pageScale;
+                const cropped = box?.w > 0 && box?.h > 0;
+                const width = cropped ? box.w / zoom : base.width;
+                const height = cropped ? box.h / zoom : base.height;
+                const pixels = cropThumbnails ? 960 : 480;
+                const scale = pixels / Math.max(width, height);
+                surface.width = Math.max(1, Math.ceil(width * scale));
+                surface.height = Math.max(1, Math.ceil(height * scale));
+                const transform = cropped ? [scale, 0, 0, scale, -box.x / zoom * scale, -box.y / zoom * scale] : undefined;
+                thumbnailTask = page.render({
+                    canvasContext: surface.getContext('2d'),
+                    viewport: page.getViewport({scale: cropped ? 1 : scale}),
+                    transform
+                });
                 await thumbnailTask.promise;
                 if (revision === thumbnailRevision) card.dataset.rendered = 'true';
             } catch (error) {
@@ -51,6 +64,7 @@ async function drawPendingThumbnails() {
 
 function setPageView(list) {
     if (list && !state.pdfDoc) return;
+    toolbar.classList.toggle('list-mode', list);
     pageList.hidden = !list;
     workspace.hidden = list;
     pageTool('editor-controls').hidden = list;
@@ -61,30 +75,58 @@ function setPageView(list) {
     stopThumbnails();
     if (list) {
         if (!pageGrid.childElementCount) buildPageCards();
-        thumbnailObserver = new IntersectionObserver(entries => {
-            for (const {target, isIntersecting} of entries) {
-                if (isIntersecting && !target.dataset.rendered) pendingThumbnails.add(target);
-                if (!isIntersecting) pendingThumbnails.delete(target);
-            }
-            void drawPendingThumbnails();
-        }, {rootMargin: '150px'});
-        for (const card of pageGrid.children) thumbnailObserver.observe(card);
+        observeThumbnails();
     }
     syncPageTools();
     window.scrollTo(0, 0);
 }
 
+function observeThumbnails() {
+    thumbnailObserver = new IntersectionObserver(entries => {
+        for (const {target, isIntersecting} of entries) {
+            if (isIntersecting && !target.dataset.rendered) pendingThumbnails.add(target);
+            if (!isIntersecting) pendingThumbnails.delete(target);
+        }
+        void drawPendingThumbnails();
+    }, {rootMargin: '150px'});
+    for (const card of pageGrid.children) {
+        const box = cropThumbnails && state.cropBoxes[Number(card.dataset.page) - 1];
+        const signature = JSON.stringify([cropThumbnails, box, box && state.pageScale]);
+        if (card.dataset.thumbnail !== signature) {
+            delete card.dataset.rendered;
+            card.dataset.thumbnail = signature;
+            card.querySelector('.thumbnail-status').textContent = '';
+        }
+        thumbnailObserver.observe(card);
+    }
+}
+
+function setThumbnailMode(crop) {
+    if (cropThumbnails === crop) return;
+    cropThumbnails = crop;
+    for (const [id, active] of [['thumb-page', !crop], ['thumb-crop', crop]]) {
+        pageTool(id).classList.toggle('active', active);
+        pageTool(id).setAttribute('aria-pressed', String(active));
+    }
+    stopThumbnails();
+    observeThumbnails();
+    syncPageTools();
+}
+
 function buildPageCards() {
     for (let pageNum = 1; pageNum <= state.numPages; pageNum++) {
-        const page = state.pdfDoc.pageInfo[pageNum - 1];
         const source = getSourcePageInfo(state.pdfDoc, pageNum);
         const card = document.createElement('article');
         card.className = 'page-card';
         card.dataset.page = pageNum;
-        card.innerHTML = '<button type="button"><span class="page-thumb"><canvas aria-hidden="true"></canvas><i hidden></i></span><span class="page-title"></span><span class="thumbnail-status"></span></button><label><input type="checkbox"> 出力</label><span class="page-roster"></span><span class="page-frame"></span>';
-        card.querySelector('.page-thumb').style.aspectRatio = page.width / page.height;
-        card.querySelector('.page-title').textContent = state.pdfDoc.sources.length > 1
-            ? `${pageNum}ページ · ${source.name} ${source.localPageNum}ページ` : `${pageNum}ページ`;
+        card.innerHTML = '<div class="page-card-header"><strong class="page-title"></strong><label><input type="checkbox">出力</label></div><span class="page-source" hidden></span><button type="button"><span class="page-thumb"><canvas aria-hidden="true"></canvas><i hidden></i></span><span class="thumbnail-status"></span></button><span class="page-roster"></span><span class="page-frame"></span>';
+        card.querySelector('.page-title').textContent = `${pageNum}ページ`;
+        card.querySelector('button').setAttribute('aria-label', `${pageNum}ページを編集`);
+        if (state.pdfDoc.sources.length > 1) {
+            const sourceLabel = card.querySelector('.page-source');
+            sourceLabel.textContent = `${source.name} · ${source.localPageNum}ページ`;
+            sourceLabel.hidden = false;
+        }
         card.querySelector('button').onclick = () => {
             state.pageNum = pageNum;
             setPageView(false);
@@ -121,16 +163,12 @@ function syncPageTools() {
     const tile = pageTool('layout-select').value !== 'single';
     pageTool('print-roster-control').hidden = !tile || !state.roster?.length;
     pageTool('output-warning').textContent = tile ? rosterCountWarning() : '';
-    const pages = getTargetPageNumbers();
-    const framed = pages.filter(n => state.cropBoxes[n - 1]?.w > 0 && state.cropBoxes[n - 1]?.h > 0).length;
-    const missing = pages.length - framed;
-    pageTool('output-count').textContent = !state.pdfDoc ? '' : state.exportScope === 'current'
-        ? (framed ? '出力 1枠' : '枠未設定')
-        : `選択 ${pages.length} / ${state.numPages}ページ · 出力 ${framed}枠${missing ? ` · 枠未設定 ${missing}ページ` : ''}`;
-    const blocked = !framed || (tile && pageTool('print-roster').checked && Boolean(rosterCountWarning()));
-    pageTool('btn-preview').disabled = !framed;
-    pageTool('btn-export-pdf').disabled = blocked;
-    pageTool('btn-export-jpg').disabled = blocked;
+    const selected = state.numPages - (state.excludedPages?.size || 0);
+    const selectedFrames = state.cropBoxes.filter((box, i) =>
+        box?.w > 0 && box?.h > 0 && !state.excludedPages?.has(i + 1)).length;
+    pageTool('output-count').textContent = state.pdfDoc
+        ? `選択 ${selected} / ${state.numPages}ページ · 出力 ${selectedFrames}枠` : '';
+    pageTool('btn-preview').disabled = !state.pdfDoc;
     if (pageList.hidden) return;
     for (const card of pageGrid.children) {
         const n = Number(card.dataset.page);
@@ -140,17 +178,25 @@ function syncPageTools() {
         if (n === state.pageNum) card.setAttribute('aria-current', 'page');
         else card.removeAttribute('aria-current');
         card.querySelector('input').checked = !state.excludedPages.has(n);
-        card.querySelector('.page-roster').textContent = person ? person.join('　') : '';
-        card.querySelector('.page-frame').textContent = box?.w > 0 && box?.h > 0 ? '枠あり' : '枠未設定';
-        overlay.hidden = !(box?.w > 0 && box?.h > 0);
+        const roster = card.querySelector('.page-roster');
+        roster.textContent = person ? person.join('　') : '';
+        roster.hidden = !person;
+        const hasFrame = box?.w > 0 && box?.h > 0;
+        const status = card.querySelector('.page-frame');
+        status.textContent = hasFrame ? '' : '枠未設定';
+        status.hidden = hasFrame;
+        overlay.hidden = cropThumbnails || !hasFrame;
         if (!overlay.hidden) {
             const {width, height} = state.pdfDoc.pageInfo[n - 1];
-            const scale = state.pageScale;
-            overlay.style.left = `${100 * box.x / (width * scale)}%`;
-            overlay.style.top = `${100 * box.y / (height * scale)}%`;
-            overlay.style.width = `${100 * box.w / (width * scale)}%`;
-            overlay.style.height = `${100 * box.h / (height * scale)}%`;
+            const zoom = state.pageScale;
+            const fittedWidth = Math.min(1, width / height / 0.8);
+            const fittedHeight = Math.min(1, height / width * 0.8);
+            overlay.style.left = `${100 * ((1 - fittedWidth) / 2 + fittedWidth * box.x / (width * zoom))}%`;
+            overlay.style.top = `${100 * ((1 - fittedHeight) / 2 + fittedHeight * box.y / (height * zoom))}%`;
+            overlay.style.width = `${100 * fittedWidth * box.w / (width * zoom)}%`;
+            overlay.style.height = `${100 * fittedHeight * box.h / (height * zoom)}%`;
         }
+
     }
 }
 
@@ -215,6 +261,8 @@ function reviewRoster() {
 
 pageTool('view-editor').onclick = () => setPageView(false);
 pageTool('view-pages').onclick = () => setPageView(true);
+pageTool('thumb-page').onclick = () => setThumbnailMode(false);
+pageTool('thumb-crop').onclick = () => setThumbnailMode(true);
 pageTool('thumb-size').oninput = event => pageGrid.style.setProperty('--thumb', `${event.target.value}px`);
 pageTool('pages-all').onclick = () => { state.excludedPages.clear(); syncPageTools(); };
 pageTool('pages-none').onclick = () => {
