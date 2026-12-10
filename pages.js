@@ -291,6 +291,8 @@ function syncPageTools() {
         roster.textContent = person ? person.join('　') : '';
         roster.hidden = !person;
         const hasFrame = box?.w > 0 && box?.h > 0;
+        card.querySelector('.page-thumb').style.aspectRatio = cropThumbnails && hasFrame
+            ? `${box.w} / ${box.h}` : '';
         const status = card.querySelector('.page-frame');
         status.textContent = hasFrame ? '' : '枠未設定';
         status.hidden = hasFrame;

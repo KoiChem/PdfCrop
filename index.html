@@ -235,7 +235,7 @@
         .page-card-header label { display: inline-flex; align-items: center; gap: 3px; min-height: 32px; }
         .page-source { font-size: 12px; color: #465873; }
         .page-thumb { aspect-ratio: 4 / 5; background: #e9eef5; }
-        .page-thumb canvas { object-fit: contain; }
+        .page-thumb canvas { position: absolute; inset: 0; object-fit: contain; }
         .page-frame { font-size: 12px; color: #854400; }
         #preview-summary { flex-basis: 100%; }
         #preview-stage { min-height: 100px; }
@@ -502,6 +502,12 @@
             </select>
         </label>
         <label id="preview-roster-control" hidden><input type="checkbox" id="preview-roster">番号・氏名を印字</label>
+        <label id="roster-width-control" hidden>氏名の表示
+            <select id="roster-width">
+                <option value="full">氏名をすべて表示</option>
+                <option value="image">画像幅に合わせる</option>
+            </select>
+        </label>
         <p id="preview-summary" aria-live="polite"></p>
     </div>
     <div id="preview-stage" aria-busy="false">
@@ -521,7 +527,7 @@
     </div>
 </dialog>
 
-<script src="output.js?v=20261210-4"></script>
+<script src="output.js?v=20261210-5"></script>
 <script>
     // 状態管理
     const state = {
@@ -1135,8 +1141,8 @@
     }
 
 </script>
-<script src="documents.js?v=20261210-4"></script>
-<script src="pages.js?v=20261210-4"></script>
-<script src="preview.js?v=20261210-4"></script>
+<script src="documents.js?v=20261210-5"></script>
+<script src="pages.js?v=20261210-5"></script>
+<script src="preview.js?v=20261210-5"></script>
 </body>
 </html>

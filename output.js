@@ -26,10 +26,13 @@ function captureOutputSettings() {
     const rosterWarning = printRoster ? rosterCountWarning() : '';
     const frames = getTargetPageNumbers().flatMap(pageNum => {
         const b = state.cropBoxes[pageNum-1];
-        return b && b.w>0 && b.h>0 ? [{ pageNum, label: printRoster && !rosterWarning ? state.roster[pageNum-1].join('　') : '', box: { x:b.x/pageScale, y:b.y/pageScale, w:b.w/pageScale, h:b.h/pageScale } }] : [];
+        if (!b || !(b.w > 0 && b.h > 0)) return [];
+        const person = printRoster && !rosterWarning ? state.roster[pageNum - 1] : null;
+        return [{ pageNum, label:person ? person.join('　') : '', rosterNumber:person?.[0],
+            box: { x:b.x/pageScale, y:b.y/pageScale, w:b.w/pageScale, h:b.h/pageScale } }];
     });
     return { pdfDoc:state.pdfDoc, frames, sourcePaper:document.getElementById('source-paper-select').value,
-        layout, rosterWarning, scope:state.exportScope,
+        layout, rosterWarning, rosterWidth:document.getElementById('roster-width').value, scope:state.exportScope,
         sourcePage:state.pageNum, prefix:prefixInput.value || 'crop' };
 }
 
@@ -42,8 +45,10 @@ async function buildOutputPlan(settings = captureOutputSettings()) {
         frames.push({ ...frame, width:frame.box.w*s.x, height:frame.box.h*s.y });
     }
     const width = Math.max(...frames.map(f=>f.width)), height = Math.max(...frames.map(f=>f.height));
-    const labelWidth = frames.some(frame => frame.label) ? 150 : 0;
-    const labelHeight = labelWidth ? prepareRosterLabels(frames, labelWidth) : 0;
+    const hasLabels = frames.some(frame => frame.label);
+    const clipLabels = hasLabels && settings.rosterWidth === 'image';
+    const labelWidth = hasLabels && !clipLabels ? 150 : 0;
+    const labelHeight = clipLabels ? ROSTER_LINE + 2 : labelWidth ? prepareRosterLabels(frames, labelWidth) : 0;
     const tile = settings.layout === 'single' ? null : getA4TileLayout(width,height,
         settings.layout === 'tile_a4_landscape' ? 'landscape' : 'portrait', labelHeight, labelWidth);
     const perPage = tile ? tile.countPerPage : 1;
@@ -54,7 +59,8 @@ async function buildOutputPlan(settings = captureOutputSettings()) {
         f.x=tile ? tile.margin+(index%tile.cols)*(tile.cellWidth+tile.gap)+(tile.cellWidth-Math.max(f.drawWidth,labelWidth))/2 : (width-f.width)/2;
         f.y=tile ? tile.margin+Math.floor(index/tile.cols)*(tile.cellHeight+tile.gap)+labelHeight+(tile.cellHeight-labelHeight-f.drawHeight)/2 : (height-f.height)/2;
     }
-    return { ...settings, frames, pageSize:tile ? tile.pageSize : [width,height], scale,
+    const narrowLabelCount = clipLabels ? prepareClippedRosterLabels(frames) : 0;
+    return { ...settings, frames, narrowLabelCount, pageSize:tile ? tile.pageSize : [width,height], scale,
         perPage, pageCount:Math.ceil(frames.length/perPage) };
 }
 
@@ -85,10 +91,30 @@ function prepareRosterLabels(frames, width) {
     return maxLines * ROSTER_LINE + 2;
 }
 
+function prepareClippedRosterLabels(frames) {
+    const context = document.createElement('canvas').getContext('2d');
+    context.font = ROSTER_FONT;
+    let narrowLabelCount = 0;
+    for (const frame of frames) {
+        if (!frame.label) continue;
+        frame.labelLines = [frame.label];
+        frame.labelWidth = frame.drawWidth;
+        frame.labelHeight = ROSTER_LINE;
+        frame.clipLabel = true;
+        if (context.measureText(frame.rosterNumber || '').width > frame.labelWidth) narrowLabelCount++;
+    }
+    return narrowLabelCount;
+}
+
 function paintRosterLabel(context, frame, sx, sy, x = frame.x, y = frame.y - (frame.labelHeight || 0) - 2) {
     if (!frame.labelLines?.length) return;
     context.save();
     context.scale(sx, sy);
+    if (frame.clipLabel) {
+        context.beginPath();
+        context.rect(x, y, frame.labelWidth, frame.labelHeight);
+        context.clip();
+    }
     context.font = ROSTER_FONT;
     context.textBaseline = 'middle';
     context.fillStyle = '#111';

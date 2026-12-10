@@ -44,6 +44,8 @@ async function refreshOutputPreview() {
     const roster = document.getElementById('preview-roster');
     roster.checked = document.getElementById('print-roster').checked;
     document.getElementById('preview-roster-control').hidden = p.select.value === 'single' || !state.roster?.length;
+    document.getElementById('roster-width-control').hidden =
+        p.select.value === 'single' || !state.roster?.length || !roster.checked;
     p.error=false; p.stage.setAttribute('aria-busy','true'); p.status.textContent='配置を計算中…';
     p.plan=null; updateOutputPreviewControls();
     try {
@@ -60,7 +62,8 @@ async function refreshOutputPreview() {
         plan.prefix=prefixInput.value || 'crop';
         p.plan=plan; p.pageIndex=Math.min(p.pageIndex,plan.pageCount-1);
         const scale=plan.scale===1 ? '原寸100%' : `縮小${(plan.scale*100).toFixed(1)}%`;
-        document.getElementById('preview-summary').textContent=`全${plan.frames.length}枠 → ${plan.pageCount}ページ · ${scale}`;
+        const warning = plan.narrowLabelCount ? ` · 番号が収まらない枠 ${plan.narrowLabelCount}件` : '';
+        document.getElementById('preview-summary').textContent=`全${plan.frames.length}枠 → ${plan.pageCount}ページ · ${scale}${warning}`;
         await showOutputPreviewPage(p.pageIndex);
     } catch (error) {
         if (revision!==p.revision || !p.dialog.open) return;
@@ -130,6 +133,7 @@ document.getElementById('btn-preview').addEventListener('click',()=>{ void openO
 document.getElementById('preview-close').addEventListener('click',()=>outputPreview.dialog.close());
 document.getElementById('preview-prev').addEventListener('click',()=>{ void showOutputPreviewPage(outputPreview.pageIndex-1); });
 document.getElementById('preview-next').addEventListener('click',()=>{ void showOutputPreviewPage(outputPreview.pageIndex+1); });
+document.getElementById('roster-width').addEventListener('change', () => { void refreshOutputPreview(); });
 document.getElementById('preview-roster').addEventListener('change', event => {
     document.getElementById('print-roster').checked = event.target.checked;
     syncPageTools();
