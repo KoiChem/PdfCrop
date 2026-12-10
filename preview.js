@@ -23,8 +23,8 @@ function updateOutputPreviewControls() {
     document.getElementById('preview-prev').disabled=!plan || p.pageIndex===0;
     document.getElementById('preview-next').disabled=!plan || p.pageIndex>=plan.pageCount-1;
     document.getElementById('preview-pagination').textContent=plan ? `${p.pageIndex+1} / ${plan.pageCount}` : '0 / 0';
-    document.getElementById('preview-save-pdf').disabled=!plan || p.error;
-    document.getElementById('preview-save-jpg').disabled=!plan || p.error || !window.showDirectoryPicker;
+    document.getElementById('preview-save-pdf').disabled=!plan || p.error || Boolean(plan?.rosterWarning);
+    document.getElementById('preview-save-jpg').disabled=!plan || p.error || Boolean(plan?.rosterWarning) || !window.showDirectoryPicker;
 }
 
 async function openOutputPreview() {
@@ -41,6 +41,9 @@ async function refreshOutputPreview() {
     const p=outputPreview;
     stopOutputPreviewRender();
     const revision=p.revision;
+    const roster = document.getElementById('preview-roster');
+    roster.checked = document.getElementById('print-roster').checked;
+    document.getElementById('preview-roster-control').hidden = p.select.value === 'single' || !state.roster?.length;
     p.error=false; p.stage.setAttribute('aria-busy','true'); p.status.textContent='配置を計算中…';
     p.plan=null; updateOutputPreviewControls();
     try {
@@ -48,7 +51,7 @@ async function refreshOutputPreview() {
         if (revision!==p.revision || !p.dialog.open) return;
         p.plan=plan; p.pageIndex=Math.min(p.pageIndex,plan.pageCount-1);
         const scale=plan.scale===1 ? '原寸100%' : `縮小${(plan.scale*100).toFixed(1)}%`;
-        document.getElementById('preview-summary').textContent=`全${plan.frames.length}枠 → ${plan.pageCount}ページ · ${scale}`;
+        document.getElementById('preview-summary').textContent=`全${plan.frames.length}枠 → ${plan.pageCount}ページ · ${scale}${plan.rosterWarning ? ' · ' + plan.rosterWarning : ''}`;
         await showOutputPreviewPage(p.pageIndex);
     } catch (error) {
         if (revision!==p.revision || !p.dialog.open) return;
@@ -103,6 +106,7 @@ async function showOutputPreviewPage(index) {
                 }
             }
             context.drawImage(image,frame.x*sx,frame.y*sy,frame.drawWidth*sx,frame.drawHeight*sy);
+            paintRosterLabel(context, frame, sx, sy);
         }
         if (current()) {
             p.stage.setAttribute('aria-busy','false'); p.status.textContent='';
@@ -117,8 +121,14 @@ document.getElementById('btn-preview').addEventListener('click',()=>{ void openO
 document.getElementById('preview-close').addEventListener('click',()=>outputPreview.dialog.close());
 document.getElementById('preview-prev').addEventListener('click',()=>{ void showOutputPreviewPage(outputPreview.pageIndex-1); });
 document.getElementById('preview-next').addEventListener('click',()=>{ void showOutputPreviewPage(outputPreview.pageIndex+1); });
+document.getElementById('preview-roster').addEventListener('change', event => {
+    document.getElementById('print-roster').checked = event.target.checked;
+    syncPageTools();
+    void refreshOutputPreview();
+});
 outputPreview.select.addEventListener('change',()=>{
     document.getElementById('layout-select').value=outputPreview.select.value;
+    syncPageTools();
     void refreshOutputPreview();
 });
 outputPreview.dialog.addEventListener('close',()=>{

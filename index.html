@@ -193,6 +193,25 @@
         #preview-status { min-height: 1.2em; margin: 0; padding: 4px 16px; font-size: 12px; color: #475569; }
         .preview-footer { justify-content: space-between; border-top: 1px solid #ddd; }
         #output-preview-dialog button { min-height: 32px; }
+        [hidden] { display: none !important; }
+        #page-list { width: 100%; max-width: 1400px; }
+        .list-controls, .roster-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+        .list-controls label { display: flex; align-items: center; gap: 8px; }
+        #page-grid { display: grid; gap: 12px; margin-top: 12px;
+            grid-template-columns: repeat(auto-fill, min(100%, var(--thumb, 180px))); }
+        .page-card { min-width: 0; padding: 8px; border: 1px solid #ccc; border-radius: 6px;
+            background: white; display: grid; gap: 8px; align-content: start; overflow-wrap: anywhere; }
+        .page-card[aria-current="page"] { outline: 2px solid #0066cc; outline-offset: -2px; }
+        .page-card button { display: grid; place-items: center; gap: 6px; width: 100%; }
+        .page-thumb { position: relative; display: block; width: 100%; background: white; }
+        .page-thumb canvas { display: block; width: 100%; height: 100%; }
+        .page-thumb i { position: absolute; border: 1px dashed #d00000; background: #ff00001a;
+            box-sizing: border-box; pointer-events: none; }
+        #roster-dialog { width: min(520px, calc(100% - 48px)); max-height: 85dvh; }
+        #roster-paste { width: 100%; box-sizing: border-box; margin: 8px 0; }
+        #roster-review { max-height: 30vh; overflow: auto; }
+        #roster-review table { width: 100%; text-align: left; overflow-wrap: anywhere; }
+        #output-warning, #roster-status { color: #8a3500; }
     </style>
     <!-- ライブラリ読み込み -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -213,6 +232,8 @@
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 7v6h-6"></path><path d="M3 17a9 9 0 019-9 9 9 0 016 2.3l3 2.7"></path></svg>
                 </button>
                 <button id="btn-open" title="PDFを最大10ファイル・合計100ページまで開く (Ctrl+O)">PDFを開く</button>
+                <button id="view-editor" class="toggle-btn active" aria-pressed="true">切り出し編集</button>
+                <button id="view-pages" class="toggle-btn" aria-pressed="false" disabled>ページ一覧</button>
                 <input type="file" id="file-input" accept="application/pdf,.pdf" multiple hidden aria-label="PDFファイルを開く">
             </div>
             <label id="source-file-control" hidden>ファイル:
@@ -233,7 +254,7 @@
             <path d="M5 17h14l-1.5-6H19V4H5v7h1.5L5 17z"></path>
         </svg>
     </button>
-        <div class="toolbar-section" role="group" aria-label="枠の編集">
+        <div class="toolbar-section" role="group" aria-label="枠の編集" id="editor-controls">
             <div class="control-group">
                 <button id="btn-first" disabled>先頭</button>
                 <button id="btn-prev" disabled>前へ</button>
@@ -261,7 +282,7 @@
         <div class="control-group">
             <span>出力:</span>
             <div class="toggle-group">
-                <button id="btn-scope-all" class="toggle-btn active" aria-pressed="true" disabled>全ページ</button>
+                <button id="btn-scope-all" class="toggle-btn active" aria-pressed="true" disabled>一括出力</button>
                 <button id="btn-scope-current" class="toggle-btn" aria-pressed="false" disabled>このページ</button>
             </div>
         </div>
@@ -272,9 +293,12 @@
                 <option value="tile_a4_landscape">A4タイル・横</option>
             </select>
         </label>
+        <label id="print-roster-control" hidden><input type="checkbox" id="print-roster">番号・氏名を印字</label>
+        <span id="output-count" role="status"></span>
+        <span id="output-warning" role="status"></span>
         <label>保存名: <input type="text" id="prefix-input" value="crop" style="width: 100px;"></label>
         <div class="export-actions">
-            <button id="btn-preview" disabled>プレビュー</button>
+            <button id="btn-preview" disabled>出力プレビュー</button>
             <button id="btn-export-pdf" class="export-btn" disabled>PDF保存</button>
             <button id="btn-export-jpg" class="export-btn" disabled>JPG保存</button>
         </div>
@@ -364,6 +388,28 @@
     </div>
 </div>
 
+<section id="page-list" aria-label="ページ一覧" hidden>
+    <div class="list-controls">
+        <label>サムネイルサイズ <input type="range" id="thumb-size" min="120" max="320" value="180" step="10"></label>
+        <button id="pages-all">全選択</button>
+        <button id="pages-none">全解除</button>
+        <button id="roster-open">名簿</button>
+    </div>
+    <div id="page-grid"></div>
+</section>
+<dialog id="roster-dialog" aria-labelledby="roster-title">
+    <h2 id="roster-title">名簿</h2>
+    <label>CSVファイル <input type="file" id="roster-file" accept=".csv,text/csv"></label>
+    <textarea id="roster-paste" rows="5" aria-label="名簿の貼り付け" placeholder="Excelの「番号」「氏名」の2列を貼り付け"></textarea>
+    <p id="roster-status" role="status"></p>
+    <div id="roster-review"></div>
+    <div class="roster-actions">
+        <button id="roster-apply">登録</button>
+        <button id="roster-clear">名簿を解除</button>
+        <button id="roster-close">閉じる</button>
+    </div>
+</dialog>
+
 <dialog id="output-preview-dialog" aria-labelledby="preview-title">
     <div class="preview-header">
         <h2 id="preview-title">出力プレビュー</h2>
@@ -377,6 +423,7 @@
                 <option value="tile_a4_landscape">A4タイル・横</option>
             </select>
         </label>
+        <label id="preview-roster-control" hidden><input type="checkbox" id="preview-roster">番号・氏名を印字</label>
         <p id="preview-summary" aria-live="polite"></p>
     </div>
     <div id="preview-stage" aria-busy="false">
@@ -396,7 +443,7 @@
     </div>
 </dialog>
 
-<script src="output.js?v=20261027-3"></script>
+<script src="output.js?v=20261210-1"></script>
 <script>
     // 状態管理
     const state = {
@@ -501,6 +548,7 @@
         });
         historyIndex++;
         updateHistoryUI();
+        syncPageTools();
     }
 
     function applyHistory(index) {
@@ -517,6 +565,7 @@
         });
         updateOverlay();
         updateHistoryUI();
+        syncPageTools();
     }
 
     function undo() {
@@ -572,6 +621,7 @@
         btnScopeCurrent.classList.remove('active');
         btnScopeAll.setAttribute('aria-pressed', 'true');
         btnScopeCurrent.setAttribute('aria-pressed', 'false');
+        syncPageTools();
     });
     btnScopeCurrent.addEventListener('click', () => {
         state.exportScope = 'current';
@@ -579,6 +629,7 @@
         btnScopeAll.setAttribute('aria-pressed', 'false');
         btnScopeCurrent.setAttribute('aria-pressed', 'true');
         btnScopeAll.classList.remove('active');
+        syncPageTools();
     });
 
     // --- ズーム右クリックメニュー ---
@@ -768,6 +819,7 @@
         document.getElementById('btn-export-jpg').disabled = !hasDoc;
         btnScopeAll.disabled = !hasDoc;
         btnScopeCurrent.disabled = !hasDoc;
+        syncPageTools();
     }
 
     // --- クロップ枠 UI & 手のひらツール 操作 ---
@@ -906,7 +958,7 @@
 
     // キーボードショートカット & 微調整
     window.addEventListener('keydown', (e) => {
-        if (document.getElementById('output-preview-dialog').open || loading.style.display === 'flex') return;
+        if (document.querySelector('dialog[open]') || loading.style.display === 'flex') return;
         // Ctrl/Cmd + O (ファイルを開く)
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') {
             e.preventDefault();
@@ -1001,13 +1053,14 @@
         }
         const pages = [];
         for (let i = 1; i <= state.numPages; i++) {
-            pages.push(i);
+            if (!state.excludedPages?.has(i)) pages.push(i);
         }
         return pages;
     }
 
 </script>
-<script src="documents.js?v=20261027-2"></script>
-<script src="preview.js?v=20261027-1"></script>
+<script src="documents.js?v=20261210-1"></script>
+<script src="pages.js?v=20261210-1"></script>
+<script src="preview.js?v=20261210-1"></script>
 </body>
 </html>

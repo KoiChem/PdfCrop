@@ -77,6 +77,7 @@ async function processFiles(fileList) {
         state.pdfDoc=batch;state.numPages=batch.numPages;state.pageNum=1;state.pageScale=1;
         state.cropBoxes=new Array(batch.numPages).fill(null);
         state.isDrawing=state.isDragging=state.isResizing=state.isNudging=state.isPanning=false;
+        resetPageTools();
         historyStack=[];historyIndex=-1;saveHistory();
         pageTotal.textContent=batch.numPages;pageInput.value=1;pageInput.max=batch.numPages;
         btnZoomReset.textContent='100%';

@@ -8,12 +8,12 @@ function getPagePointScale(page, sourcePaper = document.getElementById('source-p
     return { x: paper[0] * 72 / 25.4 / viewport.width, y: paper[1] * 72 / 25.4 / viewport.height };
 }
 
-function getA4TileLayout(width, height, orientation = 'portrait') {
+function getA4TileLayout(width, height, orientation = 'portrait', labelHeight = 0, labelWidth = 0) {
     if (!(width > 0 && height > 0)) throw new Error('切り出し枠の大きさを確認してください。');
     const pageSize = orientation === 'landscape' ? [841.89, 595.28] : [595.28, 841.89];
     const margin = 20, gap = 10;
-    const scale = Math.min(1, (pageSize[0]-margin*2)/width, (pageSize[1]-margin*2)/height);
-    const cellWidth = width*scale, cellHeight = height*scale;
+    const scale = Math.min(1, (pageSize[0]-margin*2)/width, (pageSize[1]-margin*2-labelHeight)/height);
+    const cellWidth = Math.max(width*scale, labelWidth), cellHeight = height*scale + labelHeight;
     const cols = Math.floor((pageSize[0]-margin*2+gap)/(cellWidth+gap)+1e-9);
     const rows = Math.floor((pageSize[1]-margin*2+gap)/(cellHeight+gap)+1e-9);
     return { pageSize, margin, gap, scale, cellWidth, cellHeight, cols, rows, countPerPage: cols*rows };
@@ -21,12 +21,15 @@ function getA4TileLayout(width, height, orientation = 'portrait') {
 
 function captureOutputSettings() {
     const pageScale = state.pageScale;
+    const layout = document.getElementById('layout-select').value;
+    const printRoster = layout !== 'single' && state.roster?.length && document.getElementById('print-roster').checked;
+    const rosterWarning = printRoster ? rosterCountWarning() : '';
     const frames = getTargetPageNumbers().flatMap(pageNum => {
         const b = state.cropBoxes[pageNum-1];
-        return b && b.w>0 && b.h>0 ? [{ pageNum, box: { x:b.x/pageScale, y:b.y/pageScale, w:b.w/pageScale, h:b.h/pageScale } }] : [];
+        return b && b.w>0 && b.h>0 ? [{ pageNum, label: printRoster && !rosterWarning ? state.roster[pageNum-1].join('　') : '', box: { x:b.x/pageScale, y:b.y/pageScale, w:b.w/pageScale, h:b.h/pageScale } }] : [];
     });
     return { pdfDoc:state.pdfDoc, frames, sourcePaper:document.getElementById('source-paper-select').value,
-        layout:document.getElementById('layout-select').value, scope:state.exportScope,
+        layout, rosterWarning, scope:state.exportScope,
         sourcePage:state.pageNum, prefix:prefixInput.value || 'crop' };
 }
 
@@ -39,18 +42,58 @@ async function buildOutputPlan(settings = captureOutputSettings()) {
         frames.push({ ...frame, width:frame.box.w*s.x, height:frame.box.h*s.y });
     }
     const width = Math.max(...frames.map(f=>f.width)), height = Math.max(...frames.map(f=>f.height));
+    const labelWidth = frames.some(frame => frame.label) ? 150 : 0;
+    const labelHeight = labelWidth ? prepareRosterLabels(frames, labelWidth) : 0;
     const tile = settings.layout === 'single' ? null : getA4TileLayout(width,height,
-        settings.layout === 'tile_a4_landscape' ? 'landscape' : 'portrait');
+        settings.layout === 'tile_a4_landscape' ? 'landscape' : 'portrait', labelHeight, labelWidth);
     const perPage = tile ? tile.countPerPage : 1;
     const scale = tile ? tile.scale : 1;
     for (let i=0;i<frames.length;i++) {
         const f=frames[i], index=i%perPage;
         f.drawWidth=f.width*scale; f.drawHeight=f.height*scale;
-        f.x=tile ? tile.margin+(index%tile.cols)*(tile.cellWidth+tile.gap)+(tile.cellWidth-f.drawWidth)/2 : (width-f.width)/2;
-        f.y=tile ? tile.margin+Math.floor(index/tile.cols)*(tile.cellHeight+tile.gap)+(tile.cellHeight-f.drawHeight)/2 : (height-f.height)/2;
+        f.x=tile ? tile.margin+(index%tile.cols)*(tile.cellWidth+tile.gap)+(tile.cellWidth-Math.max(f.drawWidth,labelWidth))/2 : (width-f.width)/2;
+        f.y=tile ? tile.margin+Math.floor(index/tile.cols)*(tile.cellHeight+tile.gap)+labelHeight+(tile.cellHeight-labelHeight-f.drawHeight)/2 : (height-f.height)/2;
     }
     return { ...settings, frames, pageSize:tile ? tile.pageSize : [width,height], scale,
         perPage, pageCount:Math.ceil(frames.length/perPage) };
+}
+
+const ROSTER_FONT = '8px sans-serif';
+const ROSTER_LINE = 10;
+
+function prepareRosterLabels(frames, width) {
+    const context = document.createElement('canvas').getContext('2d');
+    context.font = ROSTER_FONT;
+    let maxLines = 0;
+    for (const frame of frames) {
+        const lines = [];
+        let line = '';
+        for (const char of frame.label) {
+            if (line && context.measureText(line + char).width > width - 2) {
+                lines.push(line);
+                line = '';
+            }
+            line += char;
+        }
+        if (line) lines.push(line);
+        frame.labelLines = lines;
+        frame.labelWidth = width;
+        frame.labelHeight = lines.length * ROSTER_LINE;
+        maxLines = Math.max(maxLines, lines.length);
+    }
+    if (maxLines > 12) throw new Error('番号・氏名が長すぎます。名簿を確認してください。');
+    return maxLines * ROSTER_LINE + 2;
+}
+
+function paintRosterLabel(context, frame, sx, sy, x = frame.x, y = frame.y - (frame.labelHeight || 0) - 2) {
+    if (!frame.labelLines?.length) return;
+    context.save();
+    context.scale(sx, sy);
+    context.font = ROSTER_FONT;
+    context.textBaseline = 'middle';
+    context.fillStyle = '#111';
+    frame.labelLines.forEach((line, i) => context.fillText(line, x, y + (i + 0.5) * ROSTER_LINE));
+    context.restore();
 }
 
 function outputPageFrames(plan, pageIndex) {
@@ -89,9 +132,10 @@ async function extractPageImageData(frame, exportScale, pdfDoc) {
 function setAppBusy(busy) {
     // Inert can leave the previously focused button active until the next paint.
     const active=document.activeElement;
-    if (busy && (toolbar.contains(active) || workspace.contains(active))) active.blur();
+    if (busy && (toolbar.contains(active) || workspace.contains(active) || document.getElementById('page-list').contains(active))) active.blur();
     toolbar.inert=busy;
     workspace.inert=busy;
+    document.getElementById('page-list').inert=busy;
     loading.style.display=busy ? 'flex' : 'none';
 }
 
@@ -112,6 +156,7 @@ function updateOutputProgress(done,total) {
 async function exportPDF(planOrEvent) {
     const provided=planOrEvent && Array.isArray(planOrEvent.frames) ? planOrEvent : null;
     const settings=provided || captureOutputSettings();
+    if (settings.rosterWarning) return alert(settings.rosterWarning);
     if (!settings.frames.length) return alert('対象ページに抽出枠が設定されていません。');
     const exportScale=EXPORT_SCALE;
     startOutputProgress('PDF 書き出し中...',settings.frames.length);
@@ -126,6 +171,17 @@ async function exportPDF(planOrEvent) {
                 const jpg=await pdfDoc.embedJpg(image.dataUrl);
                 page.drawImage(jpg,{ x:frame.x, y:plan.pageSize[1]-frame.y-frame.drawHeight,
                     width:frame.drawWidth, height:frame.drawHeight });
+                if (frame.labelLines?.length) {
+                    const label = document.createElement('canvas');
+                    label.width = Math.ceil(frame.labelWidth * exportScale);
+                    label.height = Math.ceil(frame.labelHeight * exportScale);
+                    paintRosterLabel(label.getContext('2d'), frame, label.width / frame.labelWidth,
+                        label.height / frame.labelHeight, 0, 0);
+                    const image = await pdfDoc.embedPng(label.toDataURL('image/png'));
+                    page.drawImage(image, {x: frame.x, y: plan.pageSize[1] - frame.y + 2,
+                        width: frame.labelWidth, height: frame.labelHeight});
+                    label.width = label.height = 0;
+                }
                 updateOutputProgress(++done,plan.frames.length);
             }
         }
@@ -142,6 +198,7 @@ async function exportPDF(planOrEvent) {
 async function exportJPGs(planOrEvent) {
     const provided=planOrEvent && Array.isArray(planOrEvent.frames) ? planOrEvent : null;
     const settings=provided || captureOutputSettings();
+    if (settings.rosterWarning) return alert(settings.rosterWarning);
     if (!settings.frames.length) return alert('対象ページに抽出枠が設定されていません。');
     if (!window.showDirectoryPicker) return alert('お使いのブラウザは直接保存(File System Access API)に対応していません。ChromeまたはEdgeをご利用ください。');
     const exportScale=EXPORT_SCALE;
@@ -161,6 +218,7 @@ async function exportJPGs(planOrEvent) {
             for (const frame of outputPageFrames(plan,i)) {
                 const crop=await renderCropCanvas(plan.pdfDoc,frame,exportScale);
                 context.drawImage(crop,frame.x*sx,frame.y*sy,frame.drawWidth*sx,frame.drawHeight*sy);
+                paintRosterLabel(context, frame, sx, sy);
                 crop.width=0; crop.height=0;
                 updateOutputProgress(++done,plan.frames.length);
             }
