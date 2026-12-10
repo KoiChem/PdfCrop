@@ -6,6 +6,7 @@ const rosterPaste = pageTool('roster-paste');
 const rosterVisibility = {editor: false, list: false};
 const narrowRoster = matchMedia('(max-width: 760px)');
 let rosterRows;
+let rosterCurrentRow;
 let listScroll = 0;
 let viewRevision = 0;
 
@@ -27,27 +28,40 @@ function syncRosterPanel() {
     toggle.hidden = !roster?.length;
     toggle.setAttribute('aria-pressed', String(visible));
     toggle.classList.toggle('active', visible);
+    const opening = panel.hidden && visible;
     panel.hidden = !visible;
     pageTool('work-area').classList.toggle('with-roster', visible);
     if (rosterRows !== roster) {
         rosterRows = roster;
         nav.replaceChildren();
         roster?.forEach(([number, name], i) => {
+            const pageNum = i + 1;
+            const row = document.createElement('div');
+            row.className = 'roster-row';
             const button = document.createElement('button');
             button.type = 'button';
             button.textContent = `${number}　${name}`;
             button.onclick = () => {
                 if (rosterCountWarning() || loading.style.display === 'flex') return;
-                if (narrowRoster.matches) {
-                    rosterVisibility.editor = false;
-                }
-                state.pageNum = i + 1;
-                if (!pageList.hidden) setPageView(false);
+                const card = pageList.hidden ? null : pageGrid.children[i];
+                if (narrowRoster.matches) rosterVisibility[rosterView()] = false;
+                state.pageNum = pageNum;
                 void renderAndUI();
-                if (panel.hidden) toggle.focus({preventScroll: true});
-                else button.focus({preventScroll: true});
+                if (card) {
+                    card.scrollIntoView({block: 'nearest', inline: 'nearest'});
+                    if (panel.hidden) card.querySelector('button').focus({preventScroll: true});
+                } else if (panel.hidden) {
+                    toggle.focus({preventScroll: true});
+                }
             };
-            nav.append(button);
+            const label = document.createElement('label');
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.setAttribute('aria-label', `${number}　${name}を一括出力`);
+            checkbox.onchange = () => setPageIncluded(pageNum, checkbox.checked);
+            label.append(checkbox, '出力');
+            row.append(button, label);
+            nav.append(row);
         });
     }
     const warning = rosterCountWarning();
@@ -55,17 +69,22 @@ function syncRosterPanel() {
     status.textContent = warning;
     status.hidden = !warning;
     const current = !warning ? nav.children[state.pageNum - 1] : null;
-    for (const button of nav.children) {
+    for (const [i, row] of Array.from(nav.children).entries()) {
+        const button = row.querySelector('button');
+        const checkbox = row.querySelector('input');
         button.disabled = Boolean(warning);
-        if (button === current) button.setAttribute('aria-current', 'page');
+        checkbox.disabled = Boolean(warning);
+        checkbox.checked = !warning && !state.excludedPages.has(i + 1);
+        if (row === current) button.setAttribute('aria-current', 'page');
         else button.removeAttribute('aria-current');
     }
-    if (visible && current) {
+    if (visible && current && (opening || current !== rosterCurrentRow)) {
         const row = current.getBoundingClientRect();
         const bounds = nav.getBoundingClientRect();
         if (row.top < bounds.top) nav.scrollTop += row.top - bounds.top;
         else if (row.bottom > bounds.bottom) nav.scrollTop += row.bottom - bounds.bottom;
     }
+    rosterCurrentRow = current;
 }
 
 pageTool('roster-visibility').onclick = () => setRosterVisibility(!rosterVisibility[rosterView()]);
@@ -198,6 +217,12 @@ function setThumbnailMode(crop) {
     syncPageTools();
 }
 
+function setPageIncluded(pageNum, included) {
+    if (included) state.excludedPages.delete(pageNum);
+    else state.excludedPages.add(pageNum);
+    syncPageTools();
+}
+
 function buildPageCards() {
     for (let pageNum = 1; pageNum <= state.numPages; pageNum++) {
         const source = getSourcePageInfo(state.pdfDoc, pageNum);
@@ -220,11 +245,7 @@ function buildPageCards() {
         };
         const checkbox = card.querySelector('input');
         checkbox.setAttribute('aria-label', `${pageNum}ページを一括出力`);
-        checkbox.onchange = () => {
-            if (checkbox.checked) state.excludedPages.delete(pageNum);
-            else state.excludedPages.add(pageNum);
-            syncPageTools();
-        };
+        checkbox.onchange = () => setPageIncluded(pageNum, checkbox.checked);
         pageGrid.append(card);
     }
 }

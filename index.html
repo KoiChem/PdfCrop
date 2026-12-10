@@ -259,7 +259,11 @@
         #roster-panel-warning { margin: 0; padding: 0 10px 8px; color: #854400; }
         #roster-nav { overflow: auto; overscroll-behavior: contain; padding: 5px 8px 8px; }
         #roster-nav button { display: block; width: 100%; text-align: left; min-height: 40px; overflow-wrap: anywhere; }
-        #roster-nav button + button { margin-top: 6px; }
+        .roster-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: stretch; }
+        .roster-row + .roster-row { margin-top: 6px; }
+        .roster-row label { display: flex; align-items: center; gap: 2px; font-size: 12px; cursor: pointer; }
+        .page-card { scroll-margin-top: var(--roster-top, 10px); }
+        .page-card[aria-current="page"] { background: var(--tint); }
         #roster-nav button[aria-current="page"] { background: var(--tint); border-color: var(--blue); font-weight: 700; }
         @media (max-width: 760px) {
             #work-area.with-roster { grid-template-columns: minmax(0, 1fr); }
@@ -517,7 +521,7 @@
     </div>
 </dialog>
 
-<script src="output.js?v=20261210-3"></script>
+<script src="output.js?v=20261210-4"></script>
 <script>
     // 状態管理
     const state = {
@@ -1131,8 +1135,8 @@
     }
 
 </script>
-<script src="documents.js?v=20261210-3"></script>
-<script src="pages.js?v=20261210-3"></script>
-<script src="preview.js?v=20261210-3"></script>
+<script src="documents.js?v=20261210-4"></script>
+<script src="pages.js?v=20261210-4"></script>
+<script src="preview.js?v=20261210-4"></script>
 </body>
 </html>
