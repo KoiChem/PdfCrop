@@ -3,6 +3,83 @@ const pageList = pageTool('page-list');
 const pageGrid = pageTool('page-grid');
 const rosterDialog = pageTool('roster-dialog');
 const rosterPaste = pageTool('roster-paste');
+const rosterVisibility = {editor: false, list: false};
+const narrowRoster = matchMedia('(max-width: 760px)');
+let rosterRows;
+let listScroll = 0;
+let viewRevision = 0;
+
+function rosterView() {
+    return pageList.hidden ? 'editor' : 'list';
+}
+
+function setRosterVisibility(visible) {
+    rosterVisibility[rosterView()] = visible;
+    syncRosterPanel();
+}
+
+function syncRosterPanel() {
+    const roster = state.roster;
+    const panel = pageTool('roster-panel');
+    const toggle = pageTool('roster-visibility');
+    const nav = pageTool('roster-nav');
+    const visible = Boolean(roster?.length && rosterVisibility[rosterView()]);
+    toggle.hidden = !roster?.length;
+    toggle.setAttribute('aria-pressed', String(visible));
+    toggle.classList.toggle('active', visible);
+    panel.hidden = !visible;
+    pageTool('work-area').classList.toggle('with-roster', visible);
+    if (rosterRows !== roster) {
+        rosterRows = roster;
+        nav.replaceChildren();
+        roster?.forEach(([number, name], i) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = `${number}　${name}`;
+            button.onclick = () => {
+                if (rosterCountWarning() || loading.style.display === 'flex') return;
+                if (narrowRoster.matches) {
+                    rosterVisibility.editor = false;
+                }
+                state.pageNum = i + 1;
+                if (!pageList.hidden) setPageView(false);
+                void renderAndUI();
+                if (panel.hidden) toggle.focus({preventScroll: true});
+                else button.focus({preventScroll: true});
+            };
+            nav.append(button);
+        });
+    }
+    const warning = rosterCountWarning();
+    const status = pageTool('roster-panel-warning');
+    status.textContent = warning;
+    status.hidden = !warning;
+    const current = !warning ? nav.children[state.pageNum - 1] : null;
+    for (const button of nav.children) {
+        button.disabled = Boolean(warning);
+        if (button === current) button.setAttribute('aria-current', 'page');
+        else button.removeAttribute('aria-current');
+    }
+    if (visible && current) {
+        const row = current.getBoundingClientRect();
+        const bounds = nav.getBoundingClientRect();
+        if (row.top < bounds.top) nav.scrollTop += row.top - bounds.top;
+        else if (row.bottom > bounds.bottom) nav.scrollTop += row.bottom - bounds.bottom;
+    }
+}
+
+pageTool('roster-visibility').onclick = () => setRosterVisibility(!rosterVisibility[rosterView()]);
+pageTool('roster-panel-close').onclick = () => {
+    setRosterVisibility(false);
+    pageTool('roster-visibility').focus({preventScroll: true});
+};
+pageTool('roster-panel').addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+        pageTool('roster-panel-close').click();
+        event.stopPropagation();
+    }
+});
+
 let thumbnailObserver;
 let cropThumbnails = false;
 let thumbnailTask;
@@ -64,6 +141,9 @@ async function drawPendingThumbnails() {
 
 function setPageView(list) {
     if (list && !state.pdfDoc) return;
+    if (!list && !pageList.hidden) listScroll = window.scrollY;
+    const revision = ++viewRevision;
+    document.documentElement.classList.toggle('restoring-list', list);
     toolbar.classList.toggle('list-mode', list);
     pageList.hidden = !list;
     workspace.hidden = list;
@@ -78,7 +158,12 @@ function setPageView(list) {
         observeThumbnails();
     }
     syncPageTools();
-    window.scrollTo(0, 0);
+    window.scrollTo(0, list ? listScroll : 0);
+    if (list) requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (revision !== viewRevision) return;
+        window.scrollTo(0, listScroll);
+        document.documentElement.classList.remove('restoring-list');
+    }));
 }
 
 function observeThumbnails() {
@@ -150,7 +235,9 @@ function resetPageTools() {
     pageTool('print-roster').checked = false;
     if (rosterDialog.open) rosterDialog.close();
     pageGrid.replaceChildren();
+    rosterVisibility.editor = rosterVisibility.list = false;
     setPageView(false);
+    listScroll = 0;
 }
 
 function rosterCountWarning(count = state.roster?.length || 0) {
@@ -159,6 +246,7 @@ function rosterCountWarning(count = state.roster?.length || 0) {
 }
 
 function syncPageTools() {
+    syncRosterPanel();
     pageTool('view-pages').disabled = !state.pdfDoc;
     const tile = pageTool('layout-select').value !== 'single';
     pageTool('print-roster-control').hidden = !tile || !state.roster?.length;
@@ -286,7 +374,9 @@ pageTool('roster-clear').onclick = () => {
     syncPageTools();
 };
 pageTool('roster-apply').onclick = () => {
+    if (!state.roster.length && !narrowRoster.matches) rosterVisibility.editor = true;
     state.roster = rosterDraft;
+    rosterVisibility[rosterView()] = true;
     rosterDialog.close();
     syncPageTools();
 };

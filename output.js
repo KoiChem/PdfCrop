@@ -132,7 +132,9 @@ async function extractPageImageData(frame, exportScale, pdfDoc) {
 function setAppBusy(busy) {
     // Inert can leave the previously focused button active until the next paint.
     const active=document.activeElement;
-    if (busy && (toolbar.contains(active) || workspace.contains(active) || document.getElementById('page-list').contains(active))) active.blur();
+    const rosterPanel=document.getElementById('roster-panel');
+    if (busy && (rosterPanel.contains(active) || toolbar.contains(active) || workspace.contains(active) || document.getElementById('page-list').contains(active))) active.blur();
+    rosterPanel.inert=busy;
     toolbar.inert=busy;
     workspace.inert=busy;
     document.getElementById('page-list').inert=busy;

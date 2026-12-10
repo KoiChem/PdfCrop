@@ -247,6 +247,26 @@
             #page-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--thumb)), 1fr)); }
             .preview-header, .preview-controls, .preview-footer { padding: 8px 12px; gap: 8px; }
         }
+        html.restoring-list { overflow-anchor: none; }
+        #work-area { display: grid; width: 100%; max-width: 1400px; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+        #work-area.with-roster { grid-template-columns: 220px minmax(0, 1fr); }
+        #work-content { display: flex; flex-direction: column; min-width: 0; }
+        #roster-panel { position: sticky; top: var(--roster-top, 10px); align-self: start; min-width: 0;
+            max-height: calc(100dvh - var(--roster-top, 10px) - 10px); display: flex; flex-direction: column;
+            background: #fff; border: 1px solid var(--line); border-radius: 9px; }
+        .roster-panel-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; }
+        .roster-panel-header h2 { font-size: 15px; margin: 0; }
+        #roster-panel-warning { margin: 0; padding: 0 10px 8px; color: #854400; }
+        #roster-nav { overflow: auto; overscroll-behavior: contain; padding: 5px 8px 8px; }
+        #roster-nav button { display: block; width: 100%; text-align: left; min-height: 40px; overflow-wrap: anywhere; }
+        #roster-nav button + button { margin-top: 6px; }
+        #roster-nav button[aria-current="page"] { background: var(--tint); border-color: var(--blue); font-weight: 700; }
+        @media (max-width: 760px) {
+            #work-area.with-roster { grid-template-columns: minmax(0, 1fr); }
+            #roster-panel { position: fixed; left: 10px; width: min(290px, calc(100vw - 20px)); z-index: 1001;
+                box-shadow: 0 8px 24px #17253740; }
+            #roster-nav button { min-height: 44px; }
+        }
     </style>
     <!-- ライブラリ読み込み -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -263,6 +283,7 @@
                 <button id="btn-open" title="PDFを最大10ファイル・合計100ページまで開く (Ctrl+O)">PDFを開く</button>
                 <button id="view-editor" class="toggle-btn active" aria-pressed="true">切り出し編集</button>
                 <button id="view-pages" class="toggle-btn" aria-pressed="false" disabled>ページ一覧</button>
+                <button id="roster-visibility" class="toggle-btn" aria-controls="roster-panel" aria-pressed="false" hidden>名簿表示</button>
                 <input type="file" id="file-input" accept="application/pdf,.pdf" multiple hidden aria-label="PDFファイルを開く">
             </div>
             <label id="source-file-control" hidden>ファイル:
@@ -400,6 +421,16 @@
 <!-- ファイルドロップゾーン -->
 <div id="drop-zone">PDFファイルをドロップして読み込み</div>
 
+<main id="work-area">
+    <aside id="roster-panel" aria-labelledby="roster-panel-title" hidden>
+        <div class="roster-panel-header">
+            <h2 id="roster-panel-title">名簿</h2>
+            <button id="roster-panel-close">閉じる</button>
+        </div>
+        <p id="roster-panel-warning" role="status" hidden></p>
+        <nav id="roster-nav" aria-label="生徒の答案"></nav>
+    </aside>
+    <div id="work-content">
 <div class="workspace" id="workspace">
     <canvas id="pdf-canvas"></canvas>
     <div id="crop-overlay">
@@ -429,6 +460,8 @@
     </div>
     <div id="page-grid"></div>
 </section>
+    </div>
+</main>
 <dialog id="roster-dialog" aria-labelledby="roster-title">
     <h2 id="roster-title">名簿</h2>
     <label>CSVファイル <input type="file" id="roster-file" accept=".csv,text/csv"></label>
@@ -484,7 +517,7 @@
     </div>
 </dialog>
 
-<script src="output.js?v=20261210-2"></script>
+<script src="output.js?v=20261210-3"></script>
 <script>
     // 状態管理
     const state = {
@@ -630,6 +663,7 @@
     btnPin.addEventListener('click', () => {
         state.isPinned = !state.isPinned;
         updatePinStyle();
+        document.body.style.setProperty('--roster-top', (state.isPinned ? toolbar.offsetHeight + 20 : 10) + 'px');
     });
 
     function updatePinStyle() {
@@ -650,6 +684,7 @@
     // 初期固定レイアウトの適用
     updatePinStyle();
     new ResizeObserver(() => {
+        document.body.style.setProperty('--roster-top', (state.isPinned ? toolbar.offsetHeight + 20 : 10) + 'px');
         if (state.isPinned) toolbarSpacer.style.height = (toolbar.offsetHeight + 15) + 'px';
     }).observe(toolbar);
 
@@ -995,7 +1030,7 @@
 
     // キーボードショートカット & 微調整
     window.addEventListener('keydown', (e) => {
-        if (document.querySelector('dialog[open]') || loading.style.display === 'flex') return;
+        if (document.querySelector('dialog[open]') || loading.style.display === 'flex' || e.target.closest?.('#roster-panel')) return;
         // Ctrl/Cmd + O (ファイルを開く)
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') {
             e.preventDefault();
@@ -1096,8 +1131,8 @@
     }
 
 </script>
-<script src="documents.js?v=20261210-2"></script>
-<script src="pages.js?v=20261210-2"></script>
-<script src="preview.js?v=20261210-2"></script>
+<script src="documents.js?v=20261210-3"></script>
+<script src="pages.js?v=20261210-3"></script>
+<script src="preview.js?v=20261210-3"></script>
 </body>
 </html>
