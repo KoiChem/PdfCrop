@@ -294,8 +294,8 @@
         #range-actions > label { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
         #work-area[data-layout="focus"] #range-inspector { display: none; }
         @media (min-width: 1000px) {
-            #work-area:not([data-layout="stack"]):not([data-layout="focus"]):has(#range-inspector:not([hidden])) { grid-template-columns: minmax(0, 1fr) 270px; }
-            #work-area.with-roster:not([data-layout="stack"]):not([data-layout="focus"]):has(#range-inspector:not([hidden])) { grid-template-columns: 210px minmax(0, 1fr) 270px; }
+            #work-area:where(:not([data-layout="stack"]):not([data-layout="focus"])):has(#range-inspector:not([hidden])) { grid-template-columns: minmax(0, 1fr) 270px; }
+            #work-area.with-roster:where(:not([data-layout="stack"]):not([data-layout="focus"])):has(#range-inspector:not([hidden])) { grid-template-columns: 210px minmax(0, 1fr) 270px; }
             #work-area:not([data-layout="stack"]) #range-inspector { position: sticky; top: var(--toolbar-height, 145px); max-height: max(120px, calc(100dvh - var(--toolbar-height, 145px) - 22px)); overflow: auto; }
         }
         @media (max-width: 999px) {
