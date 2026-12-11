@@ -101,10 +101,16 @@ function syncRosterPanel() {
     status.textContent = warning;
     status.hidden = !warning;
     const current = !warning ? nav.querySelector(`[data-page="${state.pageNum}"]`) : null;
+    const query = pageTool('roster-search').value.trim().normalize('NFKC').toLowerCase();
+    const filter = pageTool('roster-filter').value;
     for (const row of nav.children) {
         const button = row.querySelector('button');
         const checkbox = row.querySelector('input');
-        row.hidden = Boolean(warning);
+        const num = Number(row.dataset.page);
+        const matchesName = button.textContent.normalize('NFKC').toLowerCase().includes(query);
+        const matchesFilter = filter === 'all' || (filter === 'missing' && !state.cropBoxes[num - 1]) ||
+            (filter === 'excluded' && state.excludedPages.has(num));
+        row.hidden = Boolean(warning) || !matchesName || !matchesFilter;
         button.disabled = Boolean(warning);
         checkbox.disabled = Boolean(warning);
         checkbox.checked = !warning && !state.excludedPages.has(Number(row.dataset.page));
@@ -120,6 +126,8 @@ function syncRosterPanel() {
     rosterCurrentRow = current;
 }
 
+pageTool('roster-search').oninput = syncRosterPanel;
+pageTool('roster-filter').onchange = syncRosterPanel;
 pageTool('roster-visibility').onclick = () => setRosterVisibility(!rosterVisibility[rosterView()]);
 pageTool('roster-panel-close').onclick = () => {
     setRosterVisibility(false);
@@ -306,6 +314,8 @@ function buildPageCards() {
 
 function resetPageTools() {
     state.excludedPages = new Set();
+    pageTool('roster-search').value = '';
+    pageTool('roster-filter').value = 'all';
     state.roster = [];
     rosterMappingNeedsReview = false;
     pageTool('print-roster').checked = false;
@@ -327,6 +337,37 @@ function rosterPrintWarning(mapping) {
         (rosterMappingNeedsReview ? '原稿の種類が変わりました。ページ一覧で名簿の対応を確認し、「この名簿を使う」を押してください。' : '');
 }
 
+let guideVisible = localStorage.getItem('pdfcrop-guide') !== 'off';
+function syncCropGuide(selectedFrames) {
+    const guide = pageTool('crop-guide');
+    const toggle = pageTool('guide-toggle');
+    const text = pageTool('crop-guide-text');
+    const next = pageTool('crop-guide-next');
+    guide.hidden = !state.pdfDoc || !guideVisible;
+    toggle.setAttribute('aria-pressed', String(guideVisible));
+    if (guide.hidden) return;
+    const missing = getTargetPageNumbers().filter(page => !state.cropBoxes[page - 1]);
+    if (!state.cropBoxes.some(Boolean)) {
+        text.textContent = '原稿をドラッグして、切り取る範囲を囲みます。';
+        next.hidden = true;
+        return;
+    }
+    text.textContent = missing.length ? `出力対象のうち枠未設定 ${missing.length}ページ` : `一括出力 ${selectedFrames}枠`;
+    next.hidden = !missing.length && !selectedFrames;
+    next.textContent = missing.length ? '未設定ページへ' : '出力確認へ';
+    next.onclick = missing.length ? () => {
+        state.pageNum = missing.find(page => page > state.pageNum) ?? missing[0];
+        setPageView(false);
+        void renderAndUI();
+    } : () => pageTool('btn-preview').click();
+}
+
+pageTool('guide-toggle').onclick = () => {
+    guideVisible = !guideVisible;
+    localStorage.setItem('pdfcrop-guide', guideVisible ? 'on' : 'off');
+    syncPageTools();
+};
+
 function syncPageTools() {
     syncRosterPanel();
     pageTool('view-pages').disabled = !state.pdfDoc;
@@ -341,6 +382,7 @@ function syncPageTools() {
     pageTool('output-count').textContent = state.pdfDoc
         ? `選択 ${selected} / ${state.numPages}ページ · 出力 ${selectedFrames}枠` : '';
     pageTool('btn-preview').disabled = !state.pdfDoc;
+    syncCropGuide(selectedFrames);
     if (pageList.hidden) return;
     for (const [i, pair] of [...pageGrid.querySelectorAll('.page-pair')].entries()) {
         const pages = mapping.pagesByPerson[i];

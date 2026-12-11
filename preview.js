@@ -143,12 +143,17 @@ function updateOutputPreviewControls() {
     document.getElementById('preview-save-jpg').disabled=!plan || p.error || Boolean(plan?.rosterWarning) || !window.showDirectoryPicker;
 }
 
-async function openOutputPreview() {
+async function openOutputPreview(workspaceView = false) {
     if (!state.pdfDoc) return;
     const p=outputPreview;
     stopOutputPreviewRender(); clearOutputPreviewCache();
     p.plan=null; p.pageIndex=0; p.error=false;
     p.select.value=document.getElementById('layout-select').value;
+    p.dialog.toggleAttribute('data-workspace', workspaceView);
+    const nav = document.getElementById('preview-navigation');
+    nav.hidden = !workspaceView;
+    document.getElementById('preview-title').hidden = workspaceView;
+    p.dialog.setAttribute('aria-labelledby', workspaceView ? 'preview-current-tab' : 'preview-title');
     p.dialog.showModal();
     return refreshOutputPreview();
 }
@@ -255,7 +260,14 @@ async function showOutputPreviewPage(index) {
     }
 }
 
-document.getElementById('btn-preview').addEventListener('click',()=>{ setOutputOverview(true); void openOutputPreview(); });
+document.getElementById('btn-preview').addEventListener('click',()=>{ setOutputOverview(true); void openOutputPreview(true); });
+for (const [id, list] of [['preview-to-editor', false], ['preview-to-pages', true]]) {
+    document.getElementById(id).onclick = () => {
+        outputPreview.dialog.close();
+        setPageView(list);
+        if (!list) void renderAndUI();
+    };
+}
 document.getElementById('preview-close').addEventListener('click',()=>outputPreview.dialog.close());
 document.getElementById('preview-prev').addEventListener('click',()=>{ void showOutputPreviewPage(outputPreview.pageIndex-1); });
 document.getElementById('preview-next').addEventListener('click',()=>{ void showOutputPreviewPage(outputPreview.pageIndex+1); });
