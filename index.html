@@ -209,6 +209,12 @@
         .roster-filters { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 8px 8px; }
         .roster-filters input { flex: 1 1 100px; min-width: 0; }
 
+        #copy-result-dialog { width: min(440px, calc(100% - 40px)); box-sizing: border-box; padding: 20px; border: 1px solid #d4deed; border-radius: 12px; box-shadow: 0 14px 45px #17253744; }
+        #copy-result-dialog::backdrop { background: #17253770; }
+        #copy-result-dialog h2 { margin: 0; font-size: 17px; }
+        #copy-result-dialog p { white-space: pre-line; line-height: 1.6; }
+        #copy-result-dialog form { display: flex; justify-content: flex-end; }
+        #copy-result-dialog button { min-height: 36px; }
         #output-preview-dialog::backdrop { background: #0007; }
         .preview-header, .preview-controls, .preview-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 16px; }
         .preview-header { justify-content: space-between; border-bottom: 1px solid #ddd; }
@@ -619,6 +625,12 @@
 </section>
     </div>
 </main>
+<dialog id="copy-result-dialog" aria-labelledby="copy-result-title" aria-describedby="copy-result-message">
+    <h2 id="copy-result-title">枠コピーの結果</h2>
+    <p id="copy-result-message"></p>
+    <form method="dialog"><button class="primary-btn" autofocus>閉じる</button></form>
+</dialog>
+
 <dialog id="roster-dialog" aria-labelledby="roster-title">
     <h2 id="roster-title">名簿</h2>
     <label>CSVファイル <input type="file" id="roster-file" accept=".csv,text/csv"></label>
@@ -694,7 +706,7 @@
     </div>
 </dialog>
 
-<script src="output.js?v=20261211-5"></script>
+<script src="output.js?v=20261211-6"></script>
 <script>
     // 状態管理
     const state = {
@@ -1428,8 +1440,8 @@
     }
 
 </script>
-<script src="documents.js?v=20261211-5"></script>
-<script src="pages.js?v=20261211-5"></script>
-<script src="preview.js?v=20261211-5"></script>
+<script src="documents.js?v=20261211-6"></script>
+<script src="pages.js?v=20261211-6"></script>
+<script src="preview.js?v=20261211-6"></script>
 </body>
 </html>

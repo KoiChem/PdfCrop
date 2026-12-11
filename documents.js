@@ -159,10 +159,23 @@ function commitFrameEdit() {
     saveHistory();
 }
 
+const copyResultDialog = document.getElementById('copy-result-dialog');
+const copyResultMessage = document.getElementById('copy-result-message');
+let copyResultTrigger;
+copyResultDialog.addEventListener('close', () => copyResultTrigger?.focus());
+
+function showCopyResult(message, trigger) {
+    copyResultTrigger = trigger;
+    copyResultMessage.textContent = message;
+    if (!copyResultDialog.open) copyResultDialog.showModal();
+}
+
 async function copyBoxToPages(onlyEmpty = false) {
     const doc=state.pdfDoc, currentPage=state.pageNum, currentBox=state.cropBoxes[currentPage-1];
-    if (!currentBox) return alert('現在のページに枠がありません。');
     if (documentLoadInProgress || loading.style.display==='flex') return;
+    const trigger = document.activeElement;
+    if (!currentBox) return showCopyResult('現在のページに枠がありません。', trigger);
+    let result;
     const paper=document.getElementById('source-paper-select').value;
     const duplex=document.getElementById('page-sides-select').value==='duplex';
     startOutputProgress('枠をコピー中…',state.numPages-1);
@@ -170,13 +183,16 @@ async function copyBoxToPages(onlyEmpty = false) {
         await new Promise(requestAnimationFrame);
         const project = frameProjection(doc, currentPage, currentBox, paper, duplex);
         const updates=[],skipped=[];
-        let replaced = 0, unchanged = 0, added = 0;
+        let replaced = 0, unchanged = 0, added = 0, alreadySet = 0;
         for(let n=1;n<=state.numPages;n++) {
             if(n===currentPage)continue;
             const previous = state.cropBoxes[n - 1];
-            if (onlyEmpty && previous) continue;
             const box = project(n);
             if (box === undefined) continue;
+            if (onlyEmpty && previous) {
+                alreadySet++;
+                continue;
+            }
             if (box === null) skipped.push(n);
             else if (previous && Object.keys(box).every(key => Math.abs(box[key] - previous[key]) < 0.001)) {
                 unchanged++;
@@ -192,9 +208,20 @@ async function copyBoxToPages(onlyEmpty = false) {
             state.individualFrames.delete(n);
         }
         if(updates.length)saveHistory();
-        const result=`${updates.length}ページに枠をコピーしました。`;
-        alert(skipped.length ? `${result}\n枠が用紙に収まらないため変更しなかったページ: ${skipped.join(', ')}` : result);
+        const applied = updates.length + unchanged;
+        if (applied) {
+            result = `対象の${applied}ページに同じ枠が設定されています。`;
+            result += `\n新規 ${added}ページ／置き換え ${replaced}ページ／設定済み ${unchanged}ページ`;
+        } else {
+            result = skipped.length ? '枠を設定できるページがありませんでした。'
+                : alreadySet ? '未設定のページはありません。' : 'コピー先のページがありません。';
+        }
+        if (skipped.length) result += `\n枠が用紙に収まらないページ（${skipped.length}ページ）: ${skipped.join('、')}`;
     } catch(error) {
-        console.error(error);alert('枠をコピーできませんでした。');
-    } finally { setAppBusy(false); }
+        console.error(error);
+        result = '枠をコピーできませんでした。';
+    } finally {
+        setAppBusy(false);
+    }
+    if (result) showCopyResult(result, trigger);
 }

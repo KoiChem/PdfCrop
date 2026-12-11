@@ -96,7 +96,7 @@ async () => {
         eq('load native size batch',await processFiles([await pdfFile('a.pdf',1,[600,840]),await pdfFile('b.pdf',1,[120,168])]),true);
         state.cropBoxes=[{x:30,y:42,w:300,h:84},{x:1,y:1,w:10,h:10}];
         await copyBoxToAll();eq('out of bounds target preserved',state.cropBoxes[1].w,10);
-        if(!notices.some(m=>/2/.test(m)&&/収ま|はみ出/.test(m)))failures.push('out of bounds report missing');
+        if(!/収まらないページ.*2/.test(document.getElementById('copy-result-message').textContent))failures.push('out of bounds report missing');
         checks.push('out of bounds preserves target');
         document.getElementById('source-paper-select').value='a4_portrait';
         const ten=[];for(let i=10;i>=1;i--)ten.push(await pdfFile(`${i}.pdf`,10));
