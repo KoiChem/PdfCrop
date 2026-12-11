@@ -80,9 +80,8 @@
         #welcome h1 { font-size: 21px; margin: 0 0 18px; }
         .open-panel { padding: clamp(20px, 5vw, 54px); text-align: center; border: 2px dashed #9baecb; border-radius: 14px; background: white; }
         .open-panel h2 { margin-top: 0; font-size: clamp(18px, 3vw, 24px); }
-        .open-panel button, #sample-pdf { min-height: 44px; }
+        .open-panel button { min-height: 44px; }
         .open-panel ul { display: flex; justify-content: center; flex-wrap: wrap; column-gap: 22px; row-gap: 4px; padding: 0; list-style: none; }
-        #sample-pdf { display: block; margin: 16px auto 0; }
         #drop-zone {
             display: none;
             position: fixed;
@@ -310,7 +309,7 @@
 
         #work-area.with-roster { grid-template-columns: 220px minmax(0, 1fr); }
         #work-content { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-        #paper-scroll { display: flex; flex-direction: column; min-height: 0; min-width: 0; height: max(170px, calc(100dvh - var(--toolbar-height, 145px) - var(--paper-dock, 0px) - 128px)); overflow: auto; isolation: isolate; padding: 10px; box-sizing: border-box; background: #e8edf5; border-radius: 10px; }
+        #paper-scroll { display: flex; flex-direction: column; min-height: 0; min-width: 0; height: max(100px, calc(100dvh - var(--paper-top, 170px) - var(--paper-controls-height, 50px) - var(--paper-dock, 0px) - 32px)); overflow: auto; isolation: isolate; padding: 10px; box-sizing: border-box; background: #e8edf5; border-radius: 10px; }
         #paper-scroll .workspace { flex: 0 0 auto; }
         #paper-controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 14px; align-self: center; padding: 6px 12px; margin: 8px 0; background: white; border: 1px solid #d4deed; border-radius: 16px; max-width: 100%; box-sizing: border-box; }
         #paper-controls button { min-height: 34px; }
@@ -382,7 +381,6 @@
         <ul><li>最大10ファイル・合計100ページ</li><li>端末内で処理</li></ul>
         <p>パスワード付きPDFは開けません。</p>
     </div>
-    <button id="sample-pdf">サンプルPDFで試す</button>
 </section>
 
 <div class="toolbar pinned" id="toolbar" hidden>
@@ -696,7 +694,7 @@
     </div>
 </dialog>
 
-<script src="output.js?v=20261211-4"></script>
+<script src="output.js?v=20261211-5"></script>
 <script>
     // 状態管理
     const state = {
@@ -959,6 +957,17 @@
     new ResizeObserver(() => {
         workArea.style.setProperty('--dock-height', `${Math.ceil(rangeInspector.getBoundingClientRect().height)}px`);
     }).observe(rangeInspector);
+    const paperControls = document.getElementById('paper-controls');
+    const measurePaperViewport = () => {
+        if (paperScroll.hidden || !state.pdfDoc) return;
+        workArea.style.setProperty('--paper-top', `${Math.ceil(paperScroll.getBoundingClientRect().top + window.scrollY)}px`);
+        workArea.style.setProperty('--paper-controls-height', `${Math.ceil(paperControls.getBoundingClientRect().height)}px`);
+    };
+    const paperLayoutObserver = new ResizeObserver(measurePaperViewport);
+    for (const element of [toolbar, document.getElementById('crop-guide'), paperControls]) {
+        paperLayoutObserver.observe(element);
+    }
+    window.addEventListener('resize', measurePaperViewport);
     let fitWidth = false;
 
     function fitScale() {
@@ -967,12 +976,13 @@
         return Math.min(3, Math.max(0.05, (paperScroll.clientWidth - 20) / page.width));
     }
 
-    fitWidthButton.onclick = () => {
+    function activateFitWidth() {
         fitWidth = true;
         fitWidthButton.setAttribute('aria-pressed', 'true');
         fitWidthButton.classList.add('active');
-        void renderAndUI();
-    };
+        return renderAndUI();
+    }
+    fitWidthButton.onclick = activateFitWidth;
     const fitObserver = new ResizeObserver(() => {
         if (fitWidth && !workspace.hidden && !state.isDrawing && !state.isResizing && !state.isDragging &&
                 loading.style.display !== 'flex' && Math.abs(state.pageScale - fitScale()) > 0.001) void renderAndUI();
@@ -1418,8 +1428,8 @@
     }
 
 </script>
-<script src="documents.js?v=20261211-4"></script>
-<script src="pages.js?v=20261211-4"></script>
-<script src="preview.js?v=20261211-4"></script>
+<script src="documents.js?v=20261211-5"></script>
+<script src="pages.js?v=20261211-5"></script>
+<script src="preview.js?v=20261211-5"></script>
 </body>
 </html>

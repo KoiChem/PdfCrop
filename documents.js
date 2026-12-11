@@ -27,29 +27,6 @@ document.getElementById('source-file-select').addEventListener('change',e=>{
 document.getElementById('btn-open').addEventListener('click',()=>fileInput.click());
 
 document.getElementById('welcome-open').addEventListener('click', () => fileInput.click());
-document.getElementById('sample-pdf').addEventListener('click', async event => {
-    const button = event.currentTarget;
-    button.disabled = true;
-    try {
-        const sample = await PDFLib.PDFDocument.create();
-        for (let i = 1; i <= 4; i++) {
-            const page = sample.addPage([595.28, 841.89]);
-            page.drawText(`Sample worksheet / Page ${i}`, {x: 46, y: 760, size: 19});
-            for (let row = 0; row < 3; row++) {
-                page.drawRectangle({x: 46, y: 610 - row * 132, width: 503, height: 104,
-                    borderWidth: 1, borderColor: PDFLib.rgb(0.43, 0.49, 0.58)});
-                page.drawText(`Answer ${row + 1}`, {x: 60, y: 690 - row * 132, size: 12});
-            }
-        }
-        await processFiles([new File([await sample.save()], 'サンプル答案.pdf', {type: 'application/pdf'})]);
-    } catch (error) {
-        console.error(error);
-        alert('サンプルPDFを開けませんでした。');
-    } finally {
-        button.disabled = false;
-    }
-});
-
 let documentLoadInProgress=false;
 async function processFiles(fileList) {
     const files=Array.from(fileList);
@@ -115,6 +92,8 @@ async function processFiles(fileList) {
         }
         drawCropBox(1);updateUI();updatePinStyle();
         committed=true;
+        paperScroll.scrollTo(0, 0);
+        await activateFitWidth();
         if (previous) await previous.destroy().catch(error=>console.warn('Previous PDF cleanup failed',error));
         return true;
     } catch (error) {
