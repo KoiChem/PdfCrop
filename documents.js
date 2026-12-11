@@ -100,6 +100,7 @@ async function processFiles(fileList) {
         const previous=state.pdfDoc;
         state.pdfDoc=batch;state.numPages=batch.numPages;state.pageNum=1;state.pageScale=1;
         state.cropBoxes=new Array(batch.numPages).fill(null);
+        state.individualFrames.clear();
         state.isDrawing=state.isDragging=state.isResizing=state.isNudging=state.isPanning=false;
         resetPageTools();
         historyStack=[];historyIndex=-1;saveHistory();
@@ -130,6 +131,55 @@ async function processFiles(fileList) {
     }
 }
 
+function frameProjection(doc, source, box, paper, duplex) {
+    const parity = getSourcePageInfo(doc, source).localPageNum % 2;
+    const sourceScale = getPagePointScaleFromInfo(doc.pageInfo[source - 1], paper);
+    return (pageNum) => {
+        if (duplex && getSourcePageInfo(doc, pageNum).localPageNum % 2 !== parity) return;
+        const info = doc.pageInfo[pageNum - 1];
+        const scale = getPagePointScaleFromInfo(info, paper);
+        const x = sourceScale.x / scale.x, y = sourceScale.y / scale.y;
+        const target = {x: box.x * x, y: box.y * y, w: box.w * x, h: box.h * y};
+        return target.x >= -.001 && target.y >= -.001 &&
+            target.x + target.w <= info.width + .001 && target.y + target.h <= info.height + .001
+            ? target : null;
+    };
+}
+
+function getPagePointScaleFromInfo(info, paper) {
+    return getPagePointScale({userUnit: info.userUnit, getViewport: () => info}, paper);
+}
+
+function commitFrameEdit() {
+    const page = state.pageNum;
+    const box = state.cropBoxes[page - 1];
+    const scope = document.getElementById('frame-scope');
+    state.individualFrames.delete(page);
+    const skipped = [];
+    let updated = 0;
+    if (!box || scope.value === 'individual') {
+        state.individualFrames.add(page);
+    } else {
+        const project = frameProjection(state.pdfDoc, page, box,
+            document.getElementById('source-paper-select').value,
+            document.getElementById('page-sides-select').value === 'duplex');
+        for (let target = 1; target <= state.numPages; target++) {
+            if (target === page || state.individualFrames.has(target)) continue;
+            const projected = project(target);
+            if (projected === undefined) continue;
+            if (projected === null) skipped.push(target);
+            else {
+                state.cropBoxes[target - 1] = projected;
+                updated++;
+            }
+        }
+    }
+    document.getElementById('frame-copy-status').textContent = skipped.length
+        ? `枠が収まらないページ: ${skipped.join('、')}`
+        : updated ? `${updated}ページに反映しました` : '';
+    saveHistory();
+}
+
 async function copyBoxToPages(onlyEmpty = false) {
     const doc=state.pdfDoc, currentPage=state.pageNum, currentBox=state.cropBoxes[currentPage-1];
     if (!currentBox) return alert('現在のページに枠がありません。');
@@ -138,20 +188,17 @@ async function copyBoxToPages(onlyEmpty = false) {
     const duplex=document.getElementById('page-sides-select').value==='duplex';
     startOutputProgress('枠をコピー中…',state.numPages-1);
     try {
-        const sourcePage=await doc.getPage(currentPage), scale=getPagePointScale(sourcePage,paper);
-        const physical={x:currentBox.x*scale.x,y:currentBox.y*scale.y,
-            w:currentBox.w*scale.x,h:currentBox.h*scale.y};
-        const parity=getSourcePageInfo(doc,currentPage).localPageNum%2;
+        await new Promise(requestAnimationFrame);
+        const project = frameProjection(doc, currentPage, currentBox, paper, duplex);
         const updates=[],skipped=[];
         let replaced = 0, unchanged = 0, added = 0;
         for(let n=1;n<=state.numPages;n++) {
             if(n===currentPage)continue;
-            if(duplex && getSourcePageInfo(doc,n).localPageNum%2!==parity)continue;
             const previous = state.cropBoxes[n - 1];
             if (onlyEmpty && previous) continue;
-            const page=await doc.getPage(n), s=getPagePointScale(page,paper), viewport=page.getViewport({scale:1});
-            const box={x:physical.x/s.x,y:physical.y/s.y,w:physical.w/s.x,h:physical.h/s.y};
-            if(box.x<-.001||box.y<-.001||box.x+box.w>viewport.width+.001||box.y+box.h>viewport.height+.001)skipped.push(n);
+            const box = project(n);
+            if (box === undefined) continue;
+            if (box === null) skipped.push(n);
             else if (previous && Object.keys(box).every(key => Math.abs(box[key] - previous[key]) < 0.001)) {
                 unchanged++;
             } else {
@@ -161,7 +208,10 @@ async function copyBoxToPages(onlyEmpty = false) {
             }
         }
         if (replaced && !window.confirm(`${replaced}ページの既存の枠を置き換えます。新規 ${added}ページ、変更なし ${unchanged}ページ、適用不可 ${skipped.length}ページ。コピーしますか？`)) return;
-        for(const [n,box] of updates)state.cropBoxes[n-1]=box;
+        for(const [n,box] of updates) {
+            state.cropBoxes[n-1]=box;
+            state.individualFrames.delete(n);
+        }
         if(updates.length)saveHistory();
         const result=`${updates.length}ページに枠をコピーしました。`;
         alert(skipped.length ? `${result}\n枠が用紙に収まらないため変更しなかったページ: ${skipped.join(', ')}` : result);

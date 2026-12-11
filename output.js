@@ -163,6 +163,7 @@ function setAppBusy(busy) {
     if (busy && (rosterPanel.contains(active) || toolbar.contains(active) || workspace.contains(active) || document.getElementById('page-list').contains(active))) active.blur();
     rosterPanel.inert=busy;
     document.getElementById('range-inspector').inert=busy;
+    document.getElementById('paper-controls').inert=busy;
     toolbar.inert=busy;
     workspace.inert=busy;
     document.getElementById('page-list').inert=busy;

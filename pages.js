@@ -206,6 +206,8 @@ function setPageView(list) {
     toolbar.classList.toggle('list-mode', list);
     pageList.hidden = !list;
     workspace.hidden = list;
+    pageTool('paper-scroll').hidden = list;
+    pageTool('paper-controls').hidden = list;
     pageTool('editor-controls').hidden = list;
     pageTool('range-inspector').hidden = list;
     for (const [id, active] of [['view-pages', list], ['view-editor', !list]]) {
