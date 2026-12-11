@@ -26,6 +26,30 @@ document.getElementById('source-file-select').addEventListener('change',e=>{
 
 document.getElementById('btn-open').addEventListener('click',()=>fileInput.click());
 
+document.getElementById('welcome-open').addEventListener('click', () => fileInput.click());
+document.getElementById('sample-pdf').addEventListener('click', async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+        const sample = await PDFLib.PDFDocument.create();
+        for (let i = 1; i <= 4; i++) {
+            const page = sample.addPage([595.28, 841.89]);
+            page.drawText(`Sample worksheet / Page ${i}`, {x: 46, y: 760, size: 19});
+            for (let row = 0; row < 3; row++) {
+                page.drawRectangle({x: 46, y: 610 - row * 132, width: 503, height: 104,
+                    borderWidth: 1, borderColor: PDFLib.rgb(0.43, 0.49, 0.58)});
+                page.drawText(`Answer ${row + 1}`, {x: 60, y: 690 - row * 132, size: 12});
+            }
+        }
+        await processFiles([new File([await sample.save()], 'サンプル答案.pdf', {type: 'application/pdf'})]);
+    } catch (error) {
+        console.error(error);
+        alert('サンプルPDFを開けませんでした。');
+    } finally {
+        button.disabled = false;
+    }
+});
+
 let documentLoadInProgress=false;
 async function processFiles(fileList) {
     const files=Array.from(fileList);
@@ -106,27 +130,37 @@ async function processFiles(fileList) {
     }
 }
 
-async function copyBoxToPages() {
+async function copyBoxToPages(onlyEmpty = false) {
     const doc=state.pdfDoc, currentPage=state.pageNum, currentBox=state.cropBoxes[currentPage-1];
     if (!currentBox) return alert('現在のページに枠がありません。');
     if (documentLoadInProgress || loading.style.display==='flex') return;
-    const zoom=state.pageScale, paper=document.getElementById('source-paper-select').value;
+    const paper=document.getElementById('source-paper-select').value;
     const duplex=document.getElementById('page-sides-select').value==='duplex';
     startOutputProgress('枠をコピー中…',state.numPages-1);
     try {
         const sourcePage=await doc.getPage(currentPage), scale=getPagePointScale(sourcePage,paper);
-        const physical={x:currentBox.x/zoom*scale.x,y:currentBox.y/zoom*scale.y,
-            w:currentBox.w/zoom*scale.x,h:currentBox.h/zoom*scale.y};
+        const physical={x:currentBox.x*scale.x,y:currentBox.y*scale.y,
+            w:currentBox.w*scale.x,h:currentBox.h*scale.y};
         const parity=getSourcePageInfo(doc,currentPage).localPageNum%2;
         const updates=[],skipped=[];
+        let replaced = 0, unchanged = 0, added = 0;
         for(let n=1;n<=state.numPages;n++) {
             if(n===currentPage)continue;
             if(duplex && getSourcePageInfo(doc,n).localPageNum%2!==parity)continue;
+            const previous = state.cropBoxes[n - 1];
+            if (onlyEmpty && previous) continue;
             const page=await doc.getPage(n), s=getPagePointScale(page,paper), viewport=page.getViewport({scale:1});
             const box={x:physical.x/s.x,y:physical.y/s.y,w:physical.w/s.x,h:physical.h/s.y};
             if(box.x<-.001||box.y<-.001||box.x+box.w>viewport.width+.001||box.y+box.h>viewport.height+.001)skipped.push(n);
-            else updates.push([n,{x:box.x*zoom,y:box.y*zoom,w:box.w*zoom,h:box.h*zoom}]);
+            else if (previous && Object.keys(box).every(key => Math.abs(box[key] - previous[key]) < 0.001)) {
+                unchanged++;
+            } else {
+                if (previous) replaced++;
+                else added++;
+                updates.push([n,box]);
+            }
         }
+        if (replaced && !window.confirm(`${replaced}ページの既存の枠を置き換えます。新規 ${added}ページ、変更なし ${unchanged}ページ、適用不可 ${skipped.length}ページ。コピーしますか？`)) return;
         for(const [n,box] of updates)state.cropBoxes[n-1]=box;
         if(updates.length)saveHistory();
         const result=`${updates.length}ページに枠をコピーしました。`;

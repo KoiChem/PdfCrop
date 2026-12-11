@@ -64,7 +64,7 @@ async () => {
                     state.pdfDoc = await pdfjsLib.getDocument({ data: bytes.slice() }).promise;
                     state.numPages = 1; state.pageNum = 1; state.exportScope = 'all';
                     state.pageScale = zoom;
-                    state.cropBoxes = [{ x: 20 * zoom, y: 20 * zoom, w: 180 * zoom, h: 144 * zoom }];
+                    state.cropBoxes = [{ x: 20, y: 20, w: 180, h: 144 }];
                     const label = `UserUnit ${fixture.unit} / ${dpi} DPI / zoom ${zoom}`;
 
                     const raster = await extractPageImageData((await buildOutputPlan()).frames[0], Number(dpi) / 72, state.pdfDoc);

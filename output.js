@@ -20,18 +20,19 @@ function getA4TileLayout(width, height, orientation = 'portrait', labelHeight = 
 }
 
 function captureOutputSettings() {
-    const pageScale = state.pageScale;
     const layout = document.getElementById('layout-select').value;
     const printRoster = layout !== 'single' && state.roster?.length && document.getElementById('print-roster').checked;
-    const rosterWarning = printRoster ? rosterCountWarning() : '';
-    const frames = getTargetPageNumbers().flatMap(pageNum => {
+    const mapping = printRoster ? currentRosterMapping() : null;
+    const rosterWarning = printRoster ? rosterPrintWarning(mapping) : '';
+    const targets = getTargetPageNumbers();
+    const frames = targets.flatMap(pageNum => {
         const b = state.cropBoxes[pageNum-1];
         if (!b || !(b.w > 0 && b.h > 0)) return [];
-        const person = printRoster && !rosterWarning ? state.roster[pageNum - 1] : null;
+        const person = printRoster && !rosterWarning ? state.roster[mapping.personByPage[pageNum - 1]] : null;
         return [{ pageNum, label:person ? person.join('　') : '', rosterNumber:person?.[0],
-            box: { x:b.x/pageScale, y:b.y/pageScale, w:b.w/pageScale, h:b.h/pageScale } }];
+            box: { ...b } }];
     });
-    return { pdfDoc:state.pdfDoc, frames, sourcePaper:document.getElementById('source-paper-select').value,
+    return { pdfDoc:state.pdfDoc, frames, unframed: targets.length - frames.length, sourcePaper:document.getElementById('source-paper-select').value,
         layout, rosterWarning, rosterWidth:document.getElementById('roster-width').value, scope:state.exportScope,
         sourcePage:state.pageNum, prefix:prefixInput.value || 'crop' };
 }
@@ -161,6 +162,7 @@ function setAppBusy(busy) {
     const rosterPanel=document.getElementById('roster-panel');
     if (busy && (rosterPanel.contains(active) || toolbar.contains(active) || workspace.contains(active) || document.getElementById('page-list').contains(active))) active.blur();
     rosterPanel.inert=busy;
+    document.getElementById('range-inspector').inert=busy;
     toolbar.inert=busy;
     workspace.inert=busy;
     document.getElementById('page-list').inert=busy;
@@ -179,6 +181,17 @@ function updateOutputProgress(done,total) {
     document.getElementById('export-progress').value=done;
     document.getElementById('export-progress-text').textContent=`${done} / ${total} ページ`;
     if (done && done%7===0) triggerDinoJump();
+}
+
+function outputFilename(plan, type, index = 0) {
+    if (type === 'pdf') {
+        const suffix = plan.scope === 'current' ? `_p${plan.sourcePage}` : '';
+        return `${plan.prefix}${suffix}.pdf`;
+    }
+    const suffix = plan.layout === 'single'
+        ? String(plan.frames[index].pageNum).padStart(3, '0')
+        : `A4_${String(index + 1).padStart(3, '0')}`;
+    return `${plan.prefix}_${suffix}.jpg`;
 }
 
 async function exportPDF(planOrEvent) {
@@ -214,8 +227,7 @@ async function exportPDF(planOrEvent) {
             }
         }
         const bytes=await pdfDoc.save();
-        const suffix=plan.scope==='current' ? `_p${plan.sourcePage}` : '';
-        saveAs(new Blob([bytes],{type:'application/pdf'}),`${plan.prefix}${suffix}.pdf`);
+        saveAs(new Blob([bytes],{type:'application/pdf'}),outputFilename(plan, 'pdf'));
     } catch (error) {
         console.error(error); alert('PDF生成中にエラーが発生しました。');
     } finally {
@@ -251,9 +263,7 @@ async function exportJPGs(planOrEvent) {
                 updateOutputProgress(++done,plan.frames.length);
             }
             const blob=await new Promise((resolve,reject)=>sheet.toBlob(b=>b?resolve(b):reject(new Error('JPG生成に失敗しました。')),'image/jpeg',JPEG_QUALITY));
-            const name=plan.layout==='single'
-                ? `${plan.prefix}_${String(outputPageFrames(plan,i)[0].pageNum).padStart(3,'0')}.jpg`
-                : `${plan.prefix}_A4_${String(i+1).padStart(3,'0')}.jpg`;
+            const name = outputFilename(plan, 'jpg', i);
             const file=await dir.getFileHandle(name,{create:true}), writable=await file.createWritable();
             await writable.write(blob); await writable.close();
             sheet.width=0; sheet.height=0;

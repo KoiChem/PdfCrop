@@ -30,7 +30,20 @@
         
         /* クロップ枠のUI */
         #crop-overlay { position: absolute; border: 2px dashed #ff0000; background: rgba(255, 0, 0, 0.1); cursor: move; display: none; box-sizing: border-box; }
-        #resize-handle { position: absolute; right: -4px; bottom: -4px; width: 12px; height: 12px; background: #ff0000; cursor: nwse-resize; }
+        #crop-dimensions { position: absolute; left: 0; bottom: calc(100% + 5px); background: #a8212e; color: white; padding: 3px 7px; border-radius: 5px; white-space: nowrap; pointer-events: none; }
+        #crop-fields { margin: 8px 0 0; border: 1px solid #d1d9e6; border-radius: 6px; padding: 6px 10px; }
+        #crop-fields summary { cursor: pointer; }
+        #crop-fields .control-group { padding-block: 8px 2px; }
+        #crop-fields input { width: 76px; }
+        .resize-handle { position: absolute; width: 22px; height: 22px; transform: translate(-50%, -50%); }
+        .resize-handle::after { content: ''; position: absolute; inset: 6px; border: 2px solid #c33440; border-radius: 2px; background: white; }
+        [data-resize*="n"] { top: 0; } [data-resize*="s"] { top: 100%; }
+        [data-resize*="w"] { left: 0; } [data-resize*="e"] { left: 100%; }
+        [data-resize="n"], [data-resize="s"] { left: 50%; cursor: ns-resize; }
+        [data-resize="w"], [data-resize="e"] { top: 50%; cursor: ew-resize; }
+        [data-resize="nw"], [data-resize="se"] { cursor: nwse-resize; }
+        [data-resize="ne"], [data-resize="sw"] { cursor: nesw-resize; }
+
         
         /* 枠近傍のコピーボタン */
         #box-actions { position: absolute; left: 0; display: flex; gap: 4px; white-space: nowrap; cursor: default; }
@@ -61,6 +74,13 @@
 
         
         /* D&Dドロップゾーン */
+        #welcome { width: min(680px, calc(100% - 32px)); margin: clamp(24px, 8vh, 80px) auto; }
+        #welcome h1 { font-size: 21px; margin: 0 0 18px; }
+        .open-panel { padding: clamp(20px, 5vw, 54px); text-align: center; border: 2px dashed #9baecb; border-radius: 14px; background: white; }
+        .open-panel h2 { margin-top: 0; font-size: clamp(18px, 3vw, 24px); }
+        .open-panel button, #sample-pdf { min-height: 44px; }
+        .open-panel ul { display: flex; justify-content: center; flex-wrap: wrap; column-gap: 22px; row-gap: 4px; padding: 0; list-style: none; }
+        #sample-pdf { display: block; margin: 16px auto 0; }
         #drop-zone {
             display: none;
             position: fixed;
@@ -186,11 +206,15 @@
         .preview-header, .preview-controls, .preview-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 16px; }
         .preview-header { justify-content: space-between; border-bottom: 1px solid #ddd; }
         .preview-header h2 { margin: 0; font-size: 17px; }
+        .preview-controls { flex: 0 1 auto; max-height: 42dvh; overflow: auto; }
         .preview-controls label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
         #preview-summary { margin: 0; color: #374151; }
         #preview-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 12px; background: #e9edf2; overflow: hidden; }
         #preview-canvas { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; background: white; box-shadow: 0 2px 12px #0003; }
         #preview-status { min-height: 1.2em; margin: 0; padding: 4px 16px; font-size: 12px; color: #475569; }
+        #preview-overview { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); gap: 12px; padding: 16px; background: #e9edf2; align-content: start; }
+        #preview-overview button { display: grid; justify-items: center; gap: 6px; padding: 8px; background: white; }
+        #preview-overview canvas { width: 100%; height: auto; }
         .preview-footer { justify-content: space-between; border-top: 1px solid #ddd; }
         #output-preview-dialog button { min-height: 32px; }
         [hidden] { display: none !important; }
@@ -229,6 +253,13 @@
         .list-controls { margin-bottom: 8px; }
         .control-group, .toggle-group { gap: 8px; }
         #page-grid { --thumb: 170px; }
+        #page-grid.duplex-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--thumb) * 2 + 24px)), 1fr)); }
+        .page-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 8px; border: 1px solid #cbd5e1; border-radius: 8px; align-content: start; }
+        .page-pair h3 { grid-column: 1 / -1; margin: 2px 0 4px; font-size: 14px; }
+        .page-card { min-width: 0; }
+        .face-mark, #editor-face { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; color: #234a91; opacity: .12; font-weight: bold; font-size: clamp(24px, 5vw, 64px); }
+        #editor-face { opacity: .07; font-size: clamp(60px, 12vw, 140px); }
+
         .page-card { border-color: var(--line); border-radius: 9px; }
         .page-card[aria-current="page"] { outline-color: var(--blue); }
         .page-card-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; }
@@ -248,7 +279,27 @@
             .preview-header, .preview-controls, .preview-footer { padding: 8px 12px; gap: 8px; }
         }
         html.restoring-list { overflow-anchor: none; }
-        #work-area { display: grid; width: 100%; max-width: 1400px; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+        #work-area { display: grid; width: 100%; max-width: 1600px; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+        #range-inspector { order: 2; align-self: start; background: #fff; border: 1px solid #d9e1ed; border-radius: 10px; padding: 10px; box-sizing: border-box; min-width: 0; }
+        #range-actions { display: flex; flex-wrap: wrap; align-items: start; gap: 10px; }
+        #range-actions .control-group { gap: 8px; }
+        #range-actions details { flex: 1 0 100%; }
+        #range-actions > label { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+        #work-area[data-layout="focus"] #range-inspector { display: none; }
+        @media (min-width: 1000px) {
+            #work-area:not([data-layout="stack"]):not([data-layout="focus"]):has(#range-inspector:not([hidden])) { grid-template-columns: minmax(0, 1fr) 270px; }
+            #work-area.with-roster:not([data-layout="stack"]):not([data-layout="focus"]):has(#range-inspector:not([hidden])) { grid-template-columns: 210px minmax(0, 1fr) 270px; }
+            #work-area:not([data-layout="stack"]) #range-inspector { position: sticky; top: var(--toolbar-height, 145px); max-height: max(120px, calc(100dvh - var(--toolbar-height, 145px) - 22px)); overflow: auto; }
+        }
+        @media (max-width: 999px) {
+            #work-area:has(#range-inspector:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
+            #range-inspector { position: fixed; bottom: 8px; left: 10px; right: 10px; z-index: 3; max-height: min(34dvh, 285px); overflow: auto; }
+            #work-area:not([data-layout="focus"]):has(#range-inspector:not([hidden])) { padding-bottom: calc(var(--dock-height, 0px) + 18px); }
+        }
+        #work-area[data-layout="stack"] { grid-template-columns: minmax(0, 1fr); }
+        #work-area[data-layout="stack"] #range-inspector { position: fixed; bottom: 8px; left: 10px; right: 10px; z-index: 3; max-height: min(34dvh, 285px); overflow: auto; }
+        #work-area[data-layout="stack"]:has(#range-inspector:not([hidden])) { padding-bottom: calc(var(--dock-height, 0px) + 18px); }
+
         #work-area.with-roster { grid-template-columns: 220px minmax(0, 1fr); }
         #work-content { display: flex; flex-direction: column; min-width: 0; }
         #roster-panel { position: sticky; top: var(--roster-top, 10px); align-self: start; min-width: 0;
@@ -280,20 +331,33 @@
 </head>
 <body>
 
-<div class="toolbar pinned" id="toolbar">
+<section id="welcome" aria-labelledby="welcome-title">
+    <h1 id="welcome-title">PDF Crop</h1>
+    <div class="open-panel">
+        <h2>PDFをここにドラッグ＆ドロップ</h2>
+        <p>答案やプリントのPDFから、必要な部分だけを切り取って保存できます。</p>
+        <button id="welcome-open" class="primary-btn">PDFを選ぶ</button>
+        <ul><li>最大10ファイル・合計100ページ</li><li>端末内で処理</li></ul>
+        <p>パスワード付きPDFは開けません。</p>
+    </div>
+    <button id="sample-pdf">サンプルPDFで試す</button>
+</section>
+
+<div class="toolbar pinned" id="toolbar" hidden>
     <div class="toolbar-main">
         <div class="toolbar-section" role="group" aria-label="ファイル">
             <div class="control-group">
                 <button id="btn-open" title="PDFを最大10ファイル・合計100ページまで開く (Ctrl+O)">PDFを開く</button>
-                <button id="view-editor" class="toggle-btn active" aria-pressed="true">切り出し編集</button>
-                <button id="view-pages" class="toggle-btn" aria-pressed="false" disabled>ページ一覧</button>
+                <button id="view-editor" class="toggle-btn active" aria-pressed="true">範囲編集</button>
+                <button id="view-pages" class="toggle-btn" aria-pressed="false" disabled>ページ・名簿</button>
                 <button id="roster-visibility" class="toggle-btn" aria-controls="roster-panel" aria-pressed="false" hidden>名簿表示</button>
                 <input type="file" id="file-input" accept="application/pdf,.pdf" multiple hidden aria-label="PDFファイルを開く">
             </div>
             <label id="source-file-control" hidden>ファイル:
                 <select id="source-file-select" aria-label="元ファイル"></select>
             </label>
-            <button id="btn-preview" class="primary-btn" disabled>出力プレビュー</button>
+            <label>配置 <select id="workspace-layout"><option value="auto">自動</option><option value="side">左右に配置</option><option value="stack">上下に配置</option><option value="focus">原稿に集中</option></select></label>
+            <button id="btn-preview" class="primary-btn" disabled>出力確認</button>
         </div>
     <button id="btn-pin" class="pin-btn active" title="メニューバーの固定切替" aria-label="メニューバーの固定切替" aria-pressed="true">
         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -310,14 +374,6 @@
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 7v6h-6"></path><path d="M3 17a9 9 0 019-9 9 9 0 016 2.3l3 2.7"></path></svg>
                 </button>
             </div>
-            <label>元用紙:
-                <select id="source-paper-select" title="元ページ全体を選んだ用紙サイズとして扱います。PDFの設定どおりではPDF内の寸法を使います。">
-                    <option value="a4_portrait" selected>A4縦</option>
-                    <option value="a3_landscape">A3横</option>
-                    <option value="b4_landscape">B4横</option>
-                    <option value="pdf">PDFの設定どおり</option>
-                </select>
-            </label>
             <div class="control-group">
                 <button id="btn-first" disabled>先頭</button>
                 <button id="btn-prev" disabled>前へ</button>
@@ -327,18 +383,11 @@
             <div class="control-group">
                 <span>表示倍率:</span>
                 <button id="btn-zoom-out" aria-label="縮小" disabled>-</button>
-                <button id="btn-zoom-reset" title="右クリックで倍率を選択" disabled>100%</button>
+                <button id="btn-zoom-reset" title="倍率を選択" disabled>100%</button>
                 <button id="btn-zoom-in" aria-label="拡大" disabled>+</button>
+                <button id="btn-fit-width" aria-pressed="false" disabled>幅に合わせる</button>
             </div>
-            <div class="control-group">
-                <label>ページ構成:
-                    <select id="page-sides-select">
-                        <option value="simplex" selected>片面1ページ</option>
-                        <option value="duplex">両面</option>
-                    </select>
-                </label>
-                <button id="btn-copy-all" disabled>全ページに枠コピー</button>
-            </div>
+
         </div>
     </div>
     <div hidden>
@@ -425,7 +474,7 @@
 <!-- ファイルドロップゾーン -->
 <div id="drop-zone">PDFファイルをドロップして読み込み</div>
 
-<main id="work-area">
+<main id="work-area" hidden>
     <aside id="roster-panel" aria-labelledby="roster-panel-title" hidden>
         <div class="roster-panel-header">
             <h2 id="roster-panel-title">名簿</h2>
@@ -434,15 +483,56 @@
         <p id="roster-panel-warning" role="status" hidden></p>
         <nav id="roster-nav" aria-label="生徒の答案"></nav>
     </aside>
+    <aside id="range-inspector" aria-label="範囲編集の設定">
+        <div id="range-actions">
+            <label>元の用紙サイズ:
+                <select id="source-paper-select" title="元ページ全体を選んだ用紙サイズとして扱います。PDFに記録されたサイズも選べます。">
+                    <option value="a4_portrait" selected>A4縦（210 × 297 mm）</option>
+                    <option value="a3_landscape">A3横（420 × 297 mm）</option>
+                    <option value="b4_landscape">B4横（364 × 257 mm）</option>
+                    <option value="pdf">PDFに記録されたサイズ</option>
+                </select>
+            </label>
+            <div class="control-group">
+                <label>原稿の種類:
+                    <select id="page-sides-select">
+                        <option value="simplex" selected>片面1ページ</option>
+                        <option value="duplex">両面</option>
+                    </select>
+                </label>
+                <button id="btn-copy-empty" disabled>未設定ページにコピー</button>
+                <button id="btn-copy-all" disabled>全ページに枠コピー</button>
+            </div>
+            <details id="crop-fields">
+                <summary>切り取り範囲（mm）</summary>
+                <div class="control-group">
+                    <label>左端 <input type="number" data-crop-field="x" min="0" step="any"></label>
+                    <label>上端 <input type="number" data-crop-field="y" min="0" step="any"></label>
+                    <label>幅 <input type="number" data-crop-field="w" min="0.1" step="any"></label>
+                    <label>高さ <input type="number" data-crop-field="h" min="0.1" step="any"></label>
+                    <button id="crop-remove" type="button">枠を削除</button>
+                </div>
+            </details>
+        </div>
+    </aside>
     <div id="work-content">
 <div class="workspace" id="workspace">
     <canvas id="pdf-canvas"></canvas>
+    <span id="editor-face" aria-hidden="true" hidden></span>
     <div id="crop-overlay">
+        <span id="crop-dimensions" hidden></span>
         <!-- 枠近傍のアクションボタン -->
         <div id="box-actions">
             <button id="btn-box-copy-all">全ページに枠コピー</button>
         </div>
-        <div id="resize-handle"></div>
+        <span class="resize-handle" data-resize="nw" aria-hidden="true"></span>
+        <span class="resize-handle" data-resize="n" aria-hidden="true"></span>
+        <span class="resize-handle" data-resize="ne" aria-hidden="true"></span>
+        <span class="resize-handle" data-resize="w" aria-hidden="true"></span>
+        <span class="resize-handle" data-resize="e" aria-hidden="true"></span>
+        <span class="resize-handle" data-resize="sw" aria-hidden="true"></span>
+        <span class="resize-handle" data-resize="s" aria-hidden="true"></span>
+        <span class="resize-handle" data-resize="se" aria-hidden="true"></span>
     </div>
 </div>
 
@@ -473,7 +563,7 @@
     <p id="roster-status" role="status"></p>
     <div id="roster-review"></div>
     <div class="roster-actions">
-        <button id="roster-apply" class="primary-btn">登録</button>
+        <button id="roster-apply" class="primary-btn">この名簿を使う</button>
         <button id="roster-clear">名簿を解除</button>
         <button id="roster-close">閉じる</button>
     </div>
@@ -481,8 +571,11 @@
 
 <dialog id="output-preview-dialog" aria-labelledby="preview-title">
     <div class="preview-header">
-        <h2 id="preview-title">出力プレビュー</h2>
-        <button id="preview-close" autofocus>閉じる</button>
+        <h2 id="preview-title">出力確認</h2>
+        <div class="control-group">
+            <button id="preview-overview-toggle" aria-pressed="false">複数ページ</button>
+            <button id="preview-close" autofocus>閉じる</button>
+        </div>
     </div>
     <div class="preview-controls">
         <div class="control-group">
@@ -509,7 +602,11 @@
             </select>
         </label>
         <p id="preview-summary" aria-live="polite"></p>
+        <p id="preview-unframed" role="status" hidden></p>
+        <output id="preview-filenames"></output>
+        <span id="preview-jpg-unavailable" hidden>このブラウザーはJPGのフォルダー保存に対応していません。PDFで保存できます。</span>
     </div>
+    <section id="preview-overview" aria-label="出力ページ一覧" hidden></section>
     <div id="preview-stage" aria-busy="false">
         <canvas id="preview-canvas" aria-label="出力ページの配置"></canvas>
     </div>
@@ -521,13 +618,15 @@
             <button id="preview-next">次へ</button>
         </div>
         <div class="control-group">
+            <label id="preview-source-choice" hidden>元ページ <select id="preview-source-select"></select></label>
+            <button id="preview-edit-source" hidden>元ページを編集</button>
             <button id="preview-save-pdf" class="primary-btn">PDF保存</button>
             <button id="preview-save-jpg" class="export-btn">JPG保存</button>
         </div>
     </div>
 </dialog>
 
-<script src="output.js?v=20261210-5"></script>
+<script src="output.js?v=20261211-2"></script>
 <script>
     // 状態管理
     const state = {
@@ -535,14 +634,15 @@
         numPages: 0,
         pageNum: 1,
         pageScale: 1.0, // プレビュー用のスケール
-        cropBoxes: [],  // ページごとの枠情報 (0-indexed) {x, y, w, h} (※キャンバス表示スケールでの座標)
+        roster: [],
+        cropBoxes: [],  // ページごとの枠情報 (0-indexed) {x, y, w, h} (原稿座標（倍率100%）)
         exportScope: 'all', // 出力対象: 'all' | 'current'
         isPinned: true,     // メニューバー固定状態（初期値: true）
         isDrawing: false,
         isDragging: false,
         isResizing: false,
         startX: 0, startY: 0,
-        startW: 0, startH: 0,
+        resizeOrigin: null,
         // 手のひらツール（右ドラッグ）用
         isPanning: false,
         panStartX: 0, panStartY: 0,
@@ -565,7 +665,6 @@
     const ctx = canvas.getContext('2d');
     const workspace = document.getElementById('workspace');
     const cropOverlay = document.getElementById('crop-overlay');
-    const resizeHandle = document.getElementById('resize-handle');
     const boxActions = document.getElementById('box-actions');
     const fileInput = document.getElementById('file-input');
     const pageTotal = document.getElementById('page-total');
@@ -600,9 +699,10 @@
     });
 
     document.getElementById('btn-zoom-out').addEventListener('click', () => changeZoom(state.pageScale - 0.2));
-    btnZoomReset.addEventListener('click', () => changeZoom(1.0));
+
     document.getElementById('btn-zoom-in').addEventListener('click', () => changeZoom(state.pageScale + 0.2));
 
+    document.getElementById('btn-copy-empty').addEventListener('click', () => copyBoxToPages(true));
     document.getElementById('btn-copy-all').addEventListener('click', copyBoxToAll);
     document.getElementById('page-sides-select').addEventListener('change', updateCopyButtonLabels);
 
@@ -624,27 +724,14 @@
         if (historyIndex < historyStack.length - 1) {
             historyStack = historyStack.slice(0, historyIndex + 1);
         }
-        historyStack.push({
-            boxes: cloneBoxes(state.cropBoxes),
-            scale: state.pageScale
-        });
+        historyStack.push(cloneBoxes(state.cropBoxes));
         historyIndex++;
         updateHistoryUI();
         syncPageTools();
     }
 
     function applyHistory(index) {
-        const hist = historyStack[index];
-        const ratio = state.pageScale / hist.scale;
-        state.cropBoxes = hist.boxes.map(box => {
-            if (!box) return null;
-            return {
-                x: box.x * ratio,
-                y: box.y * ratio,
-                w: box.w * ratio,
-                h: box.h * ratio
-            };
-        });
+        state.cropBoxes = cloneBoxes(historyStack[index]);
         updateOverlay();
         updateHistoryUI();
         syncPageTools();
@@ -717,14 +804,16 @@
     });
 
     // --- ズーム右クリックメニュー ---
-    btnZoomReset.addEventListener('contextmenu', (e) => {
+    function openZoomMenu(e) {
         e.preventDefault();
         if (btnZoomReset.disabled) return;
         const rect = btnZoomReset.getBoundingClientRect();
         zoomMenu.style.left = rect.left + 'px';
         zoomMenu.style.top = (rect.bottom + window.scrollY + 5) + 'px';
         zoomMenu.style.display = 'block';
-    });
+    }
+    btnZoomReset.addEventListener('contextmenu', openZoomMenu);
+    btnZoomReset.addEventListener('click', openZoomMenu);
 
     zoomMenu.addEventListener('click', (e) => {
         if (e.target.dataset.val) {
@@ -778,7 +867,48 @@
     function processFile(file) { return processFiles([file]); }
 
 
+    const fitWidthButton = document.getElementById('btn-fit-width');
+    const workContent = document.getElementById('work-content');
+    const workspaceLayout = document.getElementById('workspace-layout');
+    const workArea = document.getElementById('work-area');
+    workspaceLayout.value = localStorage.getItem('pdfcrop-layout') || 'auto';
+    workArea.dataset.layout = workspaceLayout.value;
+    workspaceLayout.onchange = () => {
+        workArea.dataset.layout = workspaceLayout.value;
+        localStorage.setItem('pdfcrop-layout', workspaceLayout.value);
+    };
+    new ResizeObserver(() => {
+        workArea.style.setProperty('--toolbar-height', `${Math.ceil(toolbar.getBoundingClientRect().height) + 14}px`);
+    }).observe(toolbar);
+    const rangeInspector = document.getElementById('range-inspector');
+    new ResizeObserver(() => {
+        workArea.style.setProperty('--dock-height', `${Math.ceil(rangeInspector.getBoundingClientRect().height)}px`);
+    }).observe(rangeInspector);
+    let fitWidth = false;
+
+    function fitScale() {
+        const page = state.pdfDoc?.pageInfo?.[state.pageNum - 1];
+        if (!page || !workContent.clientWidth) return state.pageScale;
+        return Math.min(3, Math.max(0.05, (workContent.clientWidth - 4) / page.width));
+    }
+
+    fitWidthButton.onclick = () => {
+        fitWidth = true;
+        fitWidthButton.setAttribute('aria-pressed', 'true');
+        fitWidthButton.classList.add('active');
+        void renderAndUI();
+    };
+    const fitObserver = new ResizeObserver(() => {
+        if (fitWidth && !workspace.hidden && !state.isDrawing && !state.isResizing && !state.isDragging &&
+                loading.style.display !== 'flex' && Math.abs(state.pageScale - fitScale()) > 0.001) void renderAndUI();
+    });
+    fitObserver.observe(workContent);
+
     function renderAndUI() {
+        if (fitWidth && !workspace.hidden) {
+            state.pageScale = fitScale();
+            btnZoomReset.textContent = Math.round(state.pageScale * 100) + '%';
+        }
         updateUI();
         return renderPage(state.pageNum);
     }
@@ -789,19 +919,12 @@
         newScale = Math.round(newScale * 10) / 10;
         if (newScale < 0.2 || newScale > 3.0) return;
         
+        fitWidth = false;
+        fitWidthButton.setAttribute('aria-pressed', 'false');
+        fitWidthButton.classList.remove('active');
         const ratio = newScale / state.pageScale;
         state.pageScale = newScale;
         btnZoomReset.textContent = Math.round(newScale * 100) + '%';
-        
-        // 枠座標の再計算 (既存データを新スケールへ補正)
-        for (let i = 0; i < state.cropBoxes.length; i++) {
-            if (state.cropBoxes[i]) {
-                state.cropBoxes[i].x *= ratio;
-                state.cropBoxes[i].y *= ratio;
-                state.cropBoxes[i].w *= ratio;
-                state.cropBoxes[i].h *= ratio;
-            }
-        }
         
         if (centerPoint) {
             const rect = workspace.getBoundingClientRect();
@@ -886,6 +1009,9 @@
 
     function updateUI() {
         const hasDoc = state.pdfDoc !== null;
+        document.getElementById('welcome').hidden = hasDoc;
+        document.getElementById('toolbar').hidden = !hasDoc;
+        document.getElementById('work-area').hidden = !hasDoc;
         syncSourceFileControl();
         updateCopyButtonLabels();
         document.getElementById('btn-first').disabled = !hasDoc || state.pageNum <= 1;
@@ -895,8 +1021,10 @@
         
         document.getElementById('btn-zoom-out').disabled = !hasDoc;
         btnZoomReset.disabled = !hasDoc;
+        fitWidthButton.disabled = !hasDoc;
         document.getElementById('btn-zoom-in').disabled = !hasDoc;
 
+        document.getElementById('btn-copy-empty').disabled = !hasDoc;
         document.getElementById('btn-copy-all').disabled = !hasDoc;
         document.getElementById('btn-preview').disabled = !hasDoc;
         btnScopeAll.disabled = !hasDoc;
@@ -923,17 +1051,16 @@
         if (e.button !== 0) return;
 
         const rect = workspace.getBoundingClientRect();
-        const x = e.clientX - rect.left;
-        const y = e.clientY - rect.top;
+        const x = (e.clientX - rect.left) / state.pageScale;
+        const y = (e.clientY - rect.top) / state.pageScale;
 
         // リサイズハンドルの判定
-        if (e.target === resizeHandle) {
+        const side = e.target.dataset.resize;
+        if (side) {
             state.isResizing = true;
-            const box = state.cropBoxes[state.pageNum - 1];
             state.startX = e.clientX;
             state.startY = e.clientY;
-            state.startW = box.w;
-            state.startH = box.h;
+            state.resizeOrigin = { ...state.cropBoxes[state.pageNum - 1], side };
             e.stopPropagation();
             return;
         }
@@ -967,31 +1094,34 @@
         if (!state.isDrawing && !state.isDragging && !state.isResizing) return;
         
         const rect = workspace.getBoundingClientRect();
-        let x = e.clientX - rect.left;
-        let y = e.clientY - rect.top;
+        let x = (e.clientX - rect.left) / state.pageScale;
+        let y = (e.clientY - rect.top) / state.pageScale;
         
         // 境界制限
-        x = Math.max(0, Math.min(x, canvas.width));
-        y = Math.max(0, Math.min(y, canvas.height));
+        x = Math.max(0, Math.min(x, (canvas.width / state.pageScale)));
+        y = Math.max(0, Math.min(y, (canvas.height / state.pageScale)));
 
         const box = state.cropBoxes[state.pageNum - 1];
 
         if (state.isResizing) {
-            const dx = e.clientX - state.startX;
-            const dy = e.clientY - state.startY;
-            let newW = state.startW + dx;
-            let newH = state.startH + dy;
-            
-            // 最小サイズ制限
-            if (newW < 20) newW = 20;
-            if (newH < 20) newH = 20;
-            
-            // 右下境界制限
-            if (box.x + newW > canvas.width) newW = canvas.width - box.x;
-            if (box.y + newH > canvas.height) newH = canvas.height - box.y;
-
-            box.w = newW;
-            box.h = newH;
+            const dx = (e.clientX - state.startX) / state.pageScale;
+            const dy = (e.clientY - state.startY) / state.pageScale;
+            const origin = state.resizeOrigin;
+            const right = origin.x + origin.w;
+            const bottom = origin.y + origin.h;
+            const minimum = 20 / state.pageScale;
+            if (origin.side.includes('w')) {
+                box.x = Math.max(0, Math.min(right - minimum, origin.x + dx));
+                box.w = right - box.x;
+            } else if (origin.side.includes('e')) {
+                box.w = Math.min(canvas.width / state.pageScale - origin.x, Math.max(minimum, origin.w + dx));
+            }
+            if (origin.side.includes('n')) {
+                box.y = Math.max(0, Math.min(bottom - minimum, origin.y + dy));
+                box.h = bottom - box.y;
+            } else if (origin.side.includes('s')) {
+                box.h = Math.min(canvas.height / state.pageScale - origin.y, Math.max(minimum, origin.h + dy));
+            }
         } else if (state.isDrawing) {
             box.w = Math.abs(x - state.startX);
             box.h = Math.abs(y - state.startY);
@@ -1001,8 +1131,8 @@
             box.x = x - state.startX;
             box.y = y - state.startY;
             // 右下境界制限
-            if (box.x + box.w > canvas.width) box.x = canvas.width - box.w;
-            if (box.y + box.h > canvas.height) box.y = canvas.height - box.h;
+            if (box.x + box.w > (canvas.width / state.pageScale)) box.x = (canvas.width / state.pageScale) - box.w;
+            if (box.y + box.h > (canvas.height / state.pageScale)) box.y = (canvas.height / state.pageScale) - box.h;
             if (box.x < 0) box.x = 0;
             if (box.y < 0) box.y = 0;
         }
@@ -1028,7 +1158,7 @@
             
             // 小さすぎる枠は削除
             const box = state.cropBoxes[state.pageNum - 1];
-            if (box && (box.w < 10 || box.h < 10)) {
+            if (box && (box.w < 10 / state.pageScale || box.h < 10)) {
                 state.cropBoxes[state.pageNum - 1] = null;
                 changed = true;
                 updateOverlay();
@@ -1068,14 +1198,14 @@
         const box = state.cropBoxes[state.pageNum - 1];
         if (!box) return;
         
-        const step = e.shiftKey ? 10 : 1;
+        const step = (e.shiftKey ? 10 : 1) / state.pageScale;
         let changed = false;
 
         if (e.altKey) {
-            if (e.key === 'ArrowUp') { box.h = Math.max(20, box.h - step); changed = true; }
-            if (e.key === 'ArrowDown') { box.h = Math.min(canvas.height - box.y, box.h + step); changed = true; }
-            if (e.key === 'ArrowLeft') { box.w = Math.max(20, box.w - step); changed = true; }
-            if (e.key === 'ArrowRight') { box.w = Math.min(canvas.width - box.x, box.w + step); changed = true; }
+            if (e.key === 'ArrowUp') { box.h = Math.max(20 / state.pageScale, box.h - step); changed = true; }
+            if (e.key === 'ArrowDown') { box.h = Math.min((canvas.height / state.pageScale) - box.y, box.h + step); changed = true; }
+            if (e.key === 'ArrowLeft') { box.w = Math.max(20 / state.pageScale, box.w - step); changed = true; }
+            if (e.key === 'ArrowRight') { box.w = Math.min((canvas.width / state.pageScale) - box.x, box.w + step); changed = true; }
         } else {
             if (e.key === 'ArrowUp') { box.y -= step; changed = true; }
             if (e.key === 'ArrowDown') { box.y += step; changed = true; }
@@ -1097,17 +1227,74 @@
         }
     });
 
+    const cropFields = [...document.querySelectorAll('[data-crop-field]')];
+    const cropDimensions = document.getElementById('crop-dimensions');
+
+    function cropMillimetres(num) {
+        const page = state.pdfDoc?.pageInfo?.[num - 1];
+        if (!page) return null;
+        const pointScale = getPagePointScale({userUnit: page.userUnit, getViewport: () => page});
+        return {x: pointScale.x * 25.4 / 72, y: pointScale.y * 25.4 / 72};
+    }
+
+    function syncCropFields(num, box) {
+        const mm = cropMillimetres(num);
+        const valid = Boolean(mm && box?.w > 0 && box?.h > 0);
+        cropDimensions.hidden = !valid;
+        cropDimensions.textContent = valid ? `${(box.w * mm.x).toFixed(1)} × ${(box.h * mm.y).toFixed(1)} mm` : '';
+        for (const field of cropFields) {
+            const key = field.dataset.cropField;
+            const axis = key === 'x' || key === 'w' ? 'x' : 'y';
+            field.disabled = !valid;
+            if (field !== document.activeElement) field.value = valid ? (box[key] * mm[axis]).toFixed(1) : '';
+        }
+        document.getElementById('crop-remove').disabled = !valid;
+    }
+
+    for (const field of cropFields) {
+        field.addEventListener('change', () => {
+            const num = state.pageNum;
+            const original = state.cropBoxes[num - 1];
+            const mm = cropMillimetres(num);
+            if (!mm || !original) return;
+            const key = field.dataset.cropField;
+            const axis = key === 'x' || key === 'w' ? 'x' : 'y';
+            const box = {...original, [key]: field.valueAsNumber / mm[axis]};
+            const page = state.pdfDoc.pageInfo[num - 1];
+            if (field.validity.valid && box.x >= 0 && box.y >= 0 && box.w > 0 && box.h > 0 &&
+                    box.x + box.w <= page.width + 0.001 && box.y + box.h <= page.height + 0.001) {
+                state.cropBoxes[num - 1] = box;
+                saveHistory();
+            } else {
+                field.value = (original[key] * mm[axis]).toFixed(1);
+            }
+            updateOverlay();
+        });
+    }
+    document.getElementById('source-paper-select').addEventListener('change', updateOverlay);
+    document.getElementById('crop-remove').addEventListener('click', () => {
+        state.cropBoxes[state.pageNum - 1] = null;
+        updateOverlay();
+        saveHistory();
+    });
+
     function drawCropBox(num) {
         const box = state.cropBoxes[num - 1];
+        const face = document.getElementById('editor-face');
+        face.hidden = !state.pdfDoc || document.getElementById('page-sides-select').value !== 'duplex';
+        if (!face.hidden) {
+            face.textContent = getSourcePageInfo(state.pdfDoc, num).localPageNum % 2 ? '表' : '裏';
+        }
+        syncCropFields(num, box);
         if (box) {
-            cropOverlay.style.left = box.x + 'px';
-            cropOverlay.style.top = box.y + 'px';
-            cropOverlay.style.width = box.w + 'px';
-            cropOverlay.style.height = box.h + 'px';
+            cropOverlay.style.left = box.x * state.pageScale + 'px';
+            cropOverlay.style.top = box.y * state.pageScale + 'px';
+            cropOverlay.style.width = box.w * state.pageScale + 'px';
+            cropOverlay.style.height = box.h * state.pageScale + 'px';
             cropOverlay.style.display = 'block';
 
             // 枠が下部に行き過ぎた場合、ボタンの位置を枠の内側左下に避譲
-            if (canvas.height - (box.y + box.h) < 30) {
+            if (canvas.height - (box.y + box.h) * state.pageScale < 30) {
                 boxActions.style.top = 'auto';
                 boxActions.style.bottom = '4px';
                 boxActions.style.left = '4px';
@@ -1141,8 +1328,8 @@
     }
 
 </script>
-<script src="documents.js?v=20261210-5"></script>
-<script src="pages.js?v=20261210-5"></script>
-<script src="preview.js?v=20261210-5"></script>
+<script src="documents.js?v=20261211-2"></script>
+<script src="pages.js?v=20261211-2"></script>
+<script src="preview.js?v=20261211-2"></script>
 </body>
 </html>

@@ -7,6 +7,116 @@ const outputPreview = {
     plan:null, pageIndex:0, revision:0, task:null, error:false, cache:new Map()
 };
 
+const previewOverview = document.getElementById('preview-overview');
+const previewOverviewToggle = document.getElementById('preview-overview-toggle');
+let overviewObserver;
+let overviewPlan;
+let overviewVisible = false;
+let sourceFrame;
+
+function setOutputOverview(visible) {
+    overviewVisible = visible;
+    previewOverview.hidden = !visible;
+    outputPreview.stage.hidden = visible;
+    previewOverviewToggle.setAttribute('aria-pressed', String(visible));
+    if (visible) {
+        sourceFrame = null;
+        previewSourceChoice.hidden = true;
+        updateSourceEdit();
+        buildOutputOverview(outputPreview.plan);
+    }
+}
+
+function buildOutputOverview(plan) {
+    if (overviewPlan === plan) return;
+    overviewObserver?.disconnect();
+    overviewPlan = plan;
+    previewOverview.replaceChildren();
+    if (!plan) return;
+    overviewObserver = new IntersectionObserver(entries => {
+        for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            overviewObserver.unobserve(entry.target);
+            void drawOverviewPage(plan, entry.target);
+        }
+    }, {root: previewOverview});
+    for (let index = 0; index < plan.pageCount; index++) {
+        const button = document.createElement('button');
+        const canvas = document.createElement('canvas');
+        const scale = 230 / Math.max(...plan.pageSize);
+        canvas.width = Math.max(1, Math.round(plan.pageSize[0] * scale));
+        canvas.height = Math.max(1, Math.round(plan.pageSize[1] * scale));
+        canvas.setAttribute('aria-hidden', 'true');
+        button.dataset.outputPage = index;
+        button.append(canvas, `出力ページ ${index + 1}`);
+        button.onclick = () => {
+            setOutputOverview(false);
+            void showOutputPreviewPage(index);
+        };
+        previewOverview.append(button);
+        overviewObserver.observe(button);
+    }
+}
+
+async function drawOverviewPage(plan, button) {
+    const canvas = button.querySelector('canvas');
+    const context = canvas.getContext('2d');
+    const sx = canvas.width / plan.pageSize[0], sy = canvas.height / plan.pageSize[1];
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    try {
+        for (const frame of outputPageFrames(plan, Number(button.dataset.outputPage))) {
+            if (overviewPlan !== plan) return;
+            const image = await renderCropCanvas(plan.pdfDoc, frame, Math.max(sx, sy));
+            if (overviewPlan === plan) {
+                context.drawImage(image, frame.x * sx, frame.y * sy, frame.drawWidth * sx, frame.drawHeight * sy);
+                paintRosterLabel(context, frame, sx, sy);
+            }
+            image.width = 0;
+            image.height = 0;
+        }
+    } catch (error) {
+        if (overviewPlan === plan) button.append('（画像を表示できません）');
+    }
+}
+
+const previewSourceSelect = document.getElementById('preview-source-select');
+const previewSourceChoice = document.getElementById('preview-source-choice');
+previewSourceSelect.onchange = () => {
+    sourceFrame = outputPageFrames(outputPreview.plan, outputPreview.pageIndex)
+        .find(frame => frame.pageNum === Number(previewSourceSelect.value));
+    updateSourceEdit();
+};
+
+function updateSourceEdit() {
+    const button = document.getElementById('preview-edit-source');
+    button.hidden = !sourceFrame;
+    if (sourceFrame && !previewSourceChoice.hidden) previewSourceSelect.value = String(sourceFrame.pageNum);
+    if (sourceFrame) button.textContent = `元の${sourceFrame.pageNum}ページを編集`;
+}
+
+previewOverviewToggle.onclick = () => {
+    setOutputOverview(!overviewVisible);
+    if (!overviewVisible) void showOutputPreviewPage(outputPreview.pageIndex);
+};
+outputPreview.canvas.onclick = event => {
+    const plan = outputPreview.plan;
+    if (!plan) return;
+    const rect = outputPreview.canvas.getBoundingClientRect();
+    const x = (event.clientX - rect.left) * plan.pageSize[0] / rect.width;
+    const y = (event.clientY - rect.top) * plan.pageSize[1] / rect.height;
+    sourceFrame = outputPageFrames(plan, outputPreview.pageIndex).find(frame =>
+        x >= frame.x && x <= frame.x + frame.drawWidth && y >= frame.y && y <= frame.y + frame.drawHeight);
+    updateSourceEdit();
+};
+document.getElementById('preview-edit-source').onclick = () => {
+    if (!sourceFrame) return;
+    state.pageNum = sourceFrame.pageNum;
+    outputPreview.dialog.close();
+    setPageView(false);
+    void renderAndUI();
+};
+
 function stopOutputPreviewRender() {
     outputPreview.revision++;
     if (outputPreview.task) outputPreview.task.cancel();
@@ -24,6 +134,12 @@ function updateOutputPreviewControls() {
     document.getElementById('preview-next').disabled=!plan || p.pageIndex>=plan.pageCount-1;
     document.getElementById('preview-pagination').textContent=plan ? `${p.pageIndex+1} / ${plan.pageCount}` : '0 / 0';
     document.getElementById('preview-save-pdf').disabled=!plan || p.error || Boolean(plan?.rosterWarning);
+    const missing = document.getElementById('preview-unframed');
+    missing.hidden = !plan?.unframed;
+    missing.textContent = plan?.unframed ? `枠未設定の${plan.unframed}ページは保存されません。` : '';
+    document.getElementById('preview-filenames').textContent =
+        plan ? `${outputFilename(plan, 'pdf')} ／ ${outputFilename(plan, 'jpg')}` : '';
+    document.getElementById('preview-jpg-unavailable').hidden = Boolean(window.showDirectoryPicker);
     document.getElementById('preview-save-jpg').disabled=!plan || p.error || Boolean(plan?.rosterWarning) || !window.showDirectoryPicker;
 }
 
@@ -47,7 +163,7 @@ async function refreshOutputPreview() {
     document.getElementById('roster-width-control').hidden =
         p.select.value === 'single' || !state.roster?.length || !roster.checked;
     p.error=false; p.stage.setAttribute('aria-busy','true'); p.status.textContent='配置を計算中…';
-    p.plan=null; updateOutputPreviewControls();
+    p.plan=null; buildOutputOverview(null); updateOutputPreviewControls();
     try {
         const settings=captureOutputSettings();
         if (!settings.frames.length) {
@@ -60,10 +176,11 @@ async function refreshOutputPreview() {
         const plan=await buildOutputPlan(settings);
         if (revision!==p.revision || !p.dialog.open) return;
         plan.prefix=prefixInput.value || 'crop';
-        p.plan=plan; p.pageIndex=Math.min(p.pageIndex,plan.pageCount-1);
+        p.plan=plan; updateOutputPreviewControls(); p.pageIndex=Math.min(p.pageIndex,plan.pageCount-1);
         const scale=plan.scale===1 ? '原寸100%' : `縮小${(plan.scale*100).toFixed(1)}%`;
         const warning = plan.narrowLabelCount ? ` · 番号が収まらない枠 ${plan.narrowLabelCount}件` : '';
         document.getElementById('preview-summary').textContent=`全${plan.frames.length}枠 → ${plan.pageCount}ページ · ${scale}${warning}`;
+        if (overviewVisible) buildOutputOverview(plan);
         await showOutputPreviewPage(p.pageIndex);
     } catch (error) {
         if (revision!==p.revision || !p.dialog.open) return;
@@ -86,6 +203,15 @@ async function showOutputPreviewPage(index) {
     const revision=p.revision;
     const current=()=>revision===p.revision && p.dialog.open;
     p.pageIndex=Math.max(0,Math.min(index,plan.pageCount-1));
+    const visibleFrames = outputPageFrames(plan, p.pageIndex);
+    previewSourceChoice.hidden = overviewVisible || visibleFrames.length < 2;
+    previewSourceSelect.replaceChildren();
+    if (!previewSourceChoice.hidden) {
+        previewSourceSelect.append(new Option('選択する', ''));
+        for (const frame of visibleFrames) previewSourceSelect.append(new Option(`${frame.pageNum}ページ`, frame.pageNum));
+    }
+    sourceFrame = !overviewVisible && visibleFrames.length === 1 ? visibleFrames[0] : null;
+    updateSourceEdit();
     p.error=false; updateOutputPreviewControls();
     const scale=800/Math.max(...plan.pageSize);
     p.canvas.width=Math.max(1,Math.round(plan.pageSize[0]*scale));
@@ -129,7 +255,7 @@ async function showOutputPreviewPage(index) {
     }
 }
 
-document.getElementById('btn-preview').addEventListener('click',()=>{ void openOutputPreview(); });
+document.getElementById('btn-preview').addEventListener('click',()=>{ setOutputOverview(true); void openOutputPreview(); });
 document.getElementById('preview-close').addEventListener('click',()=>outputPreview.dialog.close());
 document.getElementById('preview-prev').addEventListener('click',()=>{ void showOutputPreviewPage(outputPreview.pageIndex-1); });
 document.getElementById('preview-next').addEventListener('click',()=>{ void showOutputPreviewPage(outputPreview.pageIndex+1); });
@@ -146,6 +272,7 @@ for (const id of ['btn-scope-all', 'btn-scope-current']) {
 }
 prefixInput.addEventListener('input', () => {
     if (outputPreview.plan) outputPreview.plan.prefix=prefixInput.value || 'crop';
+    updateOutputPreviewControls();
 });
 outputPreview.select.addEventListener('change',()=>{
     document.getElementById('layout-select').value=outputPreview.select.value;
@@ -154,13 +281,16 @@ outputPreview.select.addEventListener('change',()=>{
 });
 outputPreview.dialog.addEventListener('close',()=>{
     stopOutputPreviewRender(); clearOutputPreviewCache();
+    buildOutputOverview(null);
+    setOutputOverview(false);
     outputPreview.plan=null; outputPreview.canvas.width=0; outputPreview.canvas.height=0;
     document.getElementById('btn-preview').focus();
 });
 for (const [id,save] of [['preview-save-pdf',exportPDF],['preview-save-jpg',exportJPGs]]) {
     document.getElementById(id).addEventListener('click',()=>{
         const plan=outputPreview.plan;
-        if (!plan || outputPreview.error) return;
+        if (!plan || outputPreview.error || plan.rosterWarning) return;
+        if (plan.unframed && !window.confirm(`枠未設定の${plan.unframed}ページを除いて保存しますか？`)) return;
         outputPreview.dialog.close();
         void save(plan);
     });

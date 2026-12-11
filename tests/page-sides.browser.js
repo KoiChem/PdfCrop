@@ -1,5 +1,7 @@
 // Real PDFs catch forward-only copying and global (rather than per-file) side selection.
 async () => {
+    const originalConfirm = window.confirm;
+    window.confirm = () => true;
     const failures=[],checks=[];
     const eq=(name,got,want)=>{if(JSON.stringify(got)!==JSON.stringify(want))failures.push(`${name}: ${JSON.stringify(got)} != ${JSON.stringify(want)}`);};
     const originalAlert=window.alert, notices=[];window.alert=m=>notices.push(m);
@@ -40,5 +42,6 @@ async () => {
         checks.push('no source frame');
         if(failures.length)throw new Error(failures.join('\n'));
         return {passed:checks.length,checks};
-    } finally {window.alert=originalAlert;}
+    } finally {
+        window.confirm = originalConfirm;window.alert=originalAlert;}
 }

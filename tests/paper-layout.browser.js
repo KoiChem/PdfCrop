@@ -86,14 +86,14 @@ async () => {
                     await source([1260, 1660], {}, 1, 2, 90, true);
                     state.pageScale = zoom;
                     // Rotated visible page is 1600 x 1200; select its central half.
-                    state.cropBoxes = [{ x: 400*zoom, y: 300*zoom, w: 800*zoom, h: 600*zoom }];
+                    state.cropBoxes = [{ x: 400, y: 300, w: 800, h: 600 }];
                     paper.value = f.value;
                     const out = await pdf('single');
                     check(`${f.value} width`, out.getPage(0).getWidth(), f.width);
                     check(`${f.value} height`, out.getPage(0).getHeight(), f.height);
                     const image = rectangles(out, out.getPage(0))[0];
                     check('image width', image.width, f.width); check('image height', image.height, f.height);
-                    check('frame stays unchanged', state.cropBoxes[0].w, 800*zoom);
+                    check('frame stays unchanged', state.cropBoxes[0].w, 800);
                     if (dpi === '300' && zoom === 0.5) {
                         files.length = 0; await exportJPGs();
                         const bitmap = await createImageBitmap(files[0].blob);

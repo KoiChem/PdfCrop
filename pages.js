@@ -6,9 +6,33 @@ const rosterPaste = pageTool('roster-paste');
 const rosterVisibility = {editor: false, list: false};
 const narrowRoster = matchMedia('(max-width: 760px)');
 let rosterRows;
+let rosterRowsMapping;
+let rosterMappingNeedsReview = false;
 let rosterCurrentRow;
 let listScroll = 0;
 let viewRevision = 0;
+
+function buildRosterMapping(doc, duplex) {
+    const personByPage = [];
+    const pagesByPerson = [];
+    const sources = doc?.sources || [{start: 1, end: doc?.numPages || 0}];
+    const pagesPerPerson = duplex ? 2 : 1;
+    for (const {start, end} of sources) {
+        for (let first = start; first <= end; first += pagesPerPerson) {
+            const pages = [];
+            for (let page = first; page <= Math.min(end, first + pagesPerPerson - 1); page++) {
+                personByPage[page - 1] = pagesByPerson.length;
+                pages.push(page);
+            }
+            pagesByPerson.push(pages);
+        }
+    }
+    return {personByPage, pagesByPerson};
+}
+
+function currentRosterMapping() {
+    return buildRosterMapping(state.pdfDoc, pageTool('page-sides-select').value === 'duplex');
+}
 
 function rosterView() {
     return pageList.hidden ? 'editor' : 'list';
@@ -31,19 +55,27 @@ function syncRosterPanel() {
     const opening = panel.hidden && visible;
     panel.hidden = !visible;
     pageTool('work-area').classList.toggle('with-roster', visible);
-    if (rosterRows !== roster) {
+    const mapping = currentRosterMapping();
+    const mappingKey = mapping.pagesByPerson.map(pages => pages.length).join(',');
+    if (rosterRows !== roster || rosterRowsMapping !== mappingKey) {
+        rosterRowsMapping = mappingKey;
         rosterRows = roster;
         nav.replaceChildren();
-        roster?.forEach(([number, name], i) => {
+        mapping.personByPage.forEach((person, i) => {
+            if (!roster[person]) return;
+            const [number, name] = roster[person];
             const pageNum = i + 1;
             const row = document.createElement('div');
             row.className = 'roster-row';
+            row.dataset.page = pageNum;
             const button = document.createElement('button');
             button.type = 'button';
-            button.textContent = `${number}　${name}`;
+            const faces = pageTool('page-sides-select').value === 'duplex';
+            const side = faces ? (mapping.pagesByPerson[person][0] === pageNum ? '・表面' : '・裏面') : '';
+            button.textContent = `${number}　${name}${side}`;
             button.onclick = () => {
                 if (rosterCountWarning() || loading.style.display === 'flex') return;
-                const card = pageList.hidden ? null : pageGrid.children[i];
+                const card = pageList.hidden ? null : pageGrid.querySelector(`[data-page="${pageNum}"]`);
                 if (narrowRoster.matches) rosterVisibility[rosterView()] = false;
                 state.pageNum = pageNum;
                 void renderAndUI();
@@ -64,17 +96,18 @@ function syncRosterPanel() {
             nav.append(row);
         });
     }
-    const warning = rosterCountWarning();
+    const warning = rosterPrintWarning(mapping);
     const status = pageTool('roster-panel-warning');
     status.textContent = warning;
     status.hidden = !warning;
-    const current = !warning ? nav.children[state.pageNum - 1] : null;
-    for (const [i, row] of Array.from(nav.children).entries()) {
+    const current = !warning ? nav.querySelector(`[data-page="${state.pageNum}"]`) : null;
+    for (const row of nav.children) {
         const button = row.querySelector('button');
         const checkbox = row.querySelector('input');
+        row.hidden = Boolean(warning);
         button.disabled = Boolean(warning);
         checkbox.disabled = Boolean(warning);
-        checkbox.checked = !warning && !state.excludedPages.has(i + 1);
+        checkbox.checked = !warning && !state.excludedPages.has(Number(row.dataset.page));
         if (row === current) button.setAttribute('aria-current', 'page');
         else button.removeAttribute('aria-current');
     }
@@ -128,15 +161,14 @@ async function drawPendingThumbnails() {
                 const surface = card.querySelector('canvas');
                 const base = page.getViewport({scale: 1});
                 const box = cropThumbnails && state.cropBoxes[Number(card.dataset.page) - 1];
-                const zoom = state.pageScale;
                 const cropped = box?.w > 0 && box?.h > 0;
-                const width = cropped ? box.w / zoom : base.width;
-                const height = cropped ? box.h / zoom : base.height;
+                const width = cropped ? box.w : base.width;
+                const height = cropped ? box.h : base.height;
                 const pixels = cropThumbnails ? 960 : 480;
                 const scale = pixels / Math.max(width, height);
                 surface.width = Math.max(1, Math.ceil(width * scale));
                 surface.height = Math.max(1, Math.ceil(height * scale));
-                const transform = cropped ? [scale, 0, 0, scale, -box.x / zoom * scale, -box.y / zoom * scale] : undefined;
+                const transform = cropped ? [scale, 0, 0, scale, -box.x * scale, -box.y * scale] : undefined;
                 thumbnailTask = page.render({
                     canvasContext: surface.getContext('2d'),
                     viewport: page.getViewport({scale: cropped ? 1 : scale}),
@@ -167,6 +199,7 @@ function setPageView(list) {
     pageList.hidden = !list;
     workspace.hidden = list;
     pageTool('editor-controls').hidden = list;
+    pageTool('range-inspector').hidden = list;
     for (const [id, active] of [['view-pages', list], ['view-editor', !list]]) {
         pageTool(id).classList.toggle('active', active);
         pageTool(id).setAttribute('aria-pressed', String(active));
@@ -193,9 +226,9 @@ function observeThumbnails() {
         }
         void drawPendingThumbnails();
     }, {rootMargin: '150px'});
-    for (const card of pageGrid.children) {
+    for (const card of pageGrid.querySelectorAll('.page-card')) {
         const box = cropThumbnails && state.cropBoxes[Number(card.dataset.page) - 1];
-        const signature = JSON.stringify([cropThumbnails, box, box && state.pageScale]);
+        const signature = JSON.stringify([cropThumbnails, box]);
         if (card.dataset.thumbnail !== signature) {
             delete card.dataset.rendered;
             card.dataset.thumbnail = signature;
@@ -229,7 +262,7 @@ function buildPageCards() {
         const card = document.createElement('article');
         card.className = 'page-card';
         card.dataset.page = pageNum;
-        card.innerHTML = '<div class="page-card-header"><strong class="page-title"></strong><label><input type="checkbox">出力</label></div><span class="page-source" hidden></span><button type="button"><span class="page-thumb"><canvas aria-hidden="true"></canvas><i hidden></i></span><span class="thumbnail-status"></span></button><span class="page-roster"></span><span class="page-frame"></span>';
+        card.innerHTML = '<div class="page-card-header"><strong class="page-title"></strong><label><input type="checkbox">出力</label></div><span class="page-source" hidden></span><button type="button"><span class="page-thumb"><canvas aria-hidden="true"></canvas><span class="face-mark" aria-hidden="true" hidden></span><i hidden></i></span><span class="thumbnail-status"></span></button><span class="page-roster"></span><span class="page-frame"></span>';
         card.querySelector('.page-title').textContent = `${pageNum}ページ`;
         card.querySelector('button').setAttribute('aria-label', `${pageNum}ページを編集`);
         if (state.pdfDoc.sources.length > 1) {
@@ -248,11 +281,33 @@ function buildPageCards() {
         checkbox.onchange = () => setPageIncluded(pageNum, checkbox.checked);
         pageGrid.append(card);
     }
+    const duplex = pageTool('page-sides-select').value === 'duplex';
+    pageGrid.classList.toggle('duplex-grid', duplex);
+    if (duplex) {
+        const cards = [...pageGrid.children];
+        for (const pages of currentRosterMapping().pagesByPerson) {
+            const pair = document.createElement('section');
+            pair.className = 'page-pair';
+            const heading = document.createElement('h3');
+            pair.append(heading);
+            for (const [index, pageNum] of pages.entries()) {
+                const card = cards[pageNum - 1];
+                const face = index === 0 ? '表' : '裏';
+                const watermark = card.querySelector('.face-mark');
+                watermark.textContent = face;
+                watermark.hidden = false;
+                card.querySelector('.page-title').append(index === 0 ? '・表面' : '・裏面');
+                pair.append(card);
+            }
+            pageGrid.append(pair);
+        }
+    }
 }
 
 function resetPageTools() {
     state.excludedPages = new Set();
     state.roster = [];
+    rosterMappingNeedsReview = false;
     pageTool('print-roster').checked = false;
     if (rosterDialog.open) rosterDialog.close();
     pageGrid.replaceChildren();
@@ -261,9 +316,15 @@ function resetPageTools() {
     listScroll = 0;
 }
 
-function rosterCountWarning(count = state.roster?.length || 0) {
-    return count && count !== state.numPages
-        ? `PDF ${state.numPages}ページ／名簿 ${count}人。ページ数と人数が一致しません。` : '';
+function rosterCountWarning(count = state.roster?.length || 0, mapping = currentRosterMapping()) {
+    const expected = mapping.pagesByPerson.length;
+    return count && count !== expected
+        ? `PDF ${state.numPages}ページ（${expected}人分）／名簿 ${count}人。必要人数と一致しません。` : '';
+}
+
+function rosterPrintWarning(mapping) {
+    return rosterCountWarning(state.roster.length, mapping) ||
+        (rosterMappingNeedsReview ? '原稿の種類が変わりました。ページ一覧で名簿の対応を確認し、「この名簿を使う」を押してください。' : '');
 }
 
 function syncPageTools() {
@@ -271,7 +332,9 @@ function syncPageTools() {
     pageTool('view-pages').disabled = !state.pdfDoc;
     const tile = pageTool('layout-select').value !== 'single';
     pageTool('print-roster-control').hidden = !tile || !state.roster?.length;
-    pageTool('output-warning').textContent = tile ? rosterCountWarning() : '';
+    const mapping = currentRosterMapping();
+    const warning = rosterPrintWarning(mapping);
+    pageTool('output-warning').textContent = tile ? warning : '';
     const selected = state.numPages - (state.excludedPages?.size || 0);
     const selectedFrames = state.cropBoxes.filter((box, i) =>
         box?.w > 0 && box?.h > 0 && !state.excludedPages?.has(i + 1)).length;
@@ -279,33 +342,41 @@ function syncPageTools() {
         ? `選択 ${selected} / ${state.numPages}ページ · 出力 ${selectedFrames}枠` : '';
     pageTool('btn-preview').disabled = !state.pdfDoc;
     if (pageList.hidden) return;
-    for (const card of pageGrid.children) {
+    for (const [i, pair] of [...pageGrid.querySelectorAll('.page-pair')].entries()) {
+        const pages = mapping.pagesByPerson[i];
+        const person = !warning && state.roster[i];
+        const selected = pages.filter(page => !state.excludedPages.has(page)).length;
+        const name = person ? person.join('　') : state.roster.length ? '対応未確認' : `${i + 1}人目`;
+        pair.querySelector('h3').textContent = `${name} · ${selected}/${pages.length}ページ選択`;
+    }
+    for (const card of pageGrid.querySelectorAll('.page-card')) {
         const n = Number(card.dataset.page);
         const box = state.cropBoxes[n - 1];
         const overlay = card.querySelector('i');
-        const person = state.roster[n - 1];
+        const person = !warning && state.roster[mapping.personByPage[n - 1]];
         if (n === state.pageNum) card.setAttribute('aria-current', 'page');
         else card.removeAttribute('aria-current');
-        card.querySelector('input').checked = !state.excludedPages.has(n);
+        const included = !state.excludedPages.has(n);
+        card.querySelector('input').checked = included;
         const roster = card.querySelector('.page-roster');
         roster.textContent = person ? person.join('　') : '';
-        roster.hidden = !person;
+        roster.hidden = !person || card.parentElement.classList.contains('page-pair');
         const hasFrame = box?.w > 0 && box?.h > 0;
         card.querySelector('.page-thumb').style.aspectRatio = cropThumbnails && hasFrame
             ? `${box.w} / ${box.h}` : '';
         const status = card.querySelector('.page-frame');
-        status.textContent = hasFrame ? '' : '枠未設定';
-        status.hidden = hasFrame;
+        status.textContent = included ? (hasFrame ? '' : '枠未設定')
+            : (hasFrame ? '一括出力の対象外' : '一括出力の対象外 · 枠未設定');
+        status.hidden = included && hasFrame;
         overlay.hidden = cropThumbnails || !hasFrame;
         if (!overlay.hidden) {
             const {width, height} = state.pdfDoc.pageInfo[n - 1];
-            const zoom = state.pageScale;
             const fittedWidth = Math.min(1, width / height / 0.8);
             const fittedHeight = Math.min(1, height / width * 0.8);
-            overlay.style.left = `${100 * ((1 - fittedWidth) / 2 + fittedWidth * box.x / (width * zoom))}%`;
-            overlay.style.top = `${100 * ((1 - fittedHeight) / 2 + fittedHeight * box.y / (height * zoom))}%`;
-            overlay.style.width = `${100 * fittedWidth * box.w / (width * zoom)}%`;
-            overlay.style.height = `${100 * fittedHeight * box.h / (height * zoom)}%`;
+            overlay.style.left = `${100 * ((1 - fittedWidth) / 2 + fittedWidth * box.x / width)}%`;
+            overlay.style.top = `${100 * ((1 - fittedHeight) / 2 + fittedHeight * box.y / height)}%`;
+            overlay.style.width = `${100 * fittedWidth * box.w / width}%`;
+            overlay.style.height = `${100 * fittedHeight * box.h / height}%`;
         }
 
     }
@@ -351,13 +422,28 @@ function reviewRoster() {
     review.replaceChildren();
     try {
         rosterDraft = parseRoster(rosterPaste.value);
-        status.textContent = rosterCountWarning(rosterDraft.length);
+        const mapping = currentRosterMapping();
+        status.textContent = rosterCountWarning(rosterDraft.length, mapping) ||
+            (rosterDraft.length ? `名簿 ${rosterDraft.length}人 · 件数一致` : '');
+        if (pageTool('page-sides-select').value === 'duplex') {
+            const note = document.createElement('p');
+            note.textContent = '表面と裏面が交互に並ぶPDFを使ってください。白紙の自動除去などでページが抜けると、人数が合っていても氏名がずれます。';
+            review.append(note);
+            for (const source of state.pdfDoc?.sources || []) {
+                const order = document.createElement('div');
+                const first = mapping.personByPage[source.start - 1] + 1;
+                const last = mapping.personByPage[source.end - 1] + 1;
+                const odd = (source.end - source.start + 1) % 2;
+                order.textContent = `${source.name} · 名簿 ${first}〜${last}行${odd ? ' · 最終ページに対応する裏面がありません' : ''}`;
+                review.append(order);
+            }
+        }
         if (rosterDraft.length) {
             const table = document.createElement('table');
             table.innerHTML = '<thead><tr><th>元ページ</th><th>番号</th><th>氏名</th></tr></thead><tbody></tbody>';
             rosterDraft.forEach(([number, name], i) => {
                 const row = table.tBodies[0].insertRow();
-                for (const value of [i < state.numPages ? i + 1 : '対応なし', number, name]) {
+                for (const value of [mapping.pagesByPerson[i]?.join('・') || '対応なし', number, name]) {
                     row.insertCell().textContent = value;
                 }
             });
@@ -381,6 +467,17 @@ pageTool('pages-none').onclick = () => {
     syncPageTools();
 };
 pageTool('layout-select').addEventListener('change', syncPageTools);
+pageTool('page-sides-select').addEventListener('change', () => {
+    rosterMappingNeedsReview = Boolean(state.roster.length);
+    stopThumbnails();
+    pageGrid.replaceChildren();
+    if (!pageList.hidden) {
+        buildPageCards();
+        observeThumbnails();
+    }
+    updateOverlay();
+    syncPageTools();
+});
 pageTool('print-roster').onchange = syncPageTools;
 pageTool('roster-open').onclick = () => {
     rosterPaste.value = state.roster.map(row => row.map(value => '"' + value.replaceAll('"', '""') + '"').join('\t')).join('\n');
@@ -392,6 +489,7 @@ rosterDialog.addEventListener('close', () => { rosterFileRevision++; });
 pageTool('roster-close').onclick = () => rosterDialog.close();
 pageTool('roster-clear').onclick = () => {
     state.roster = [];
+    rosterMappingNeedsReview = false;
     pageTool('print-roster').checked = false;
     rosterDialog.close();
     syncPageTools();
@@ -399,6 +497,7 @@ pageTool('roster-clear').onclick = () => {
 pageTool('roster-apply').onclick = () => {
     if (!state.roster.length && !narrowRoster.matches) rosterVisibility.editor = true;
     state.roster = rosterDraft;
+    rosterMappingNeedsReview = false;
     rosterVisibility[rosterView()] = true;
     rosterDialog.close();
     syncPageTools();

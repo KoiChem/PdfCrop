@@ -1,5 +1,7 @@
 // Real PDF files exercise ordering, transactional replacement, physical copies and exports.
 async () => {
+    const originalConfirm = window.confirm;
+    window.confirm = () => true;
     const failures=[], checks=[];
     const eq=(name,got,want,tolerance=.01)=>{
         if(typeof want==='number' ? !Number.isFinite(got)||Math.abs(got-want)>tolerance : got!==want)
@@ -134,6 +136,7 @@ async () => {
         if(failures.length)throw new Error(failures.join('\n'));
         return {passed:checks.length,checks,loadMs};
     } finally {
+        window.confirm = originalConfirm;
         document.getElementById('output-preview-dialog').close();
         window.alert=original.alert;window.saveAs=original.saveAs;window.showDirectoryPicker=original.picker;
     }
