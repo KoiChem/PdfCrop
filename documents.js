@@ -37,6 +37,9 @@ async function processFiles(fileList) {
     }
     files.sort((a,b)=>a.name.localeCompare(b.name,'ja',{numeric:true,sensitivity:'base'}));
     documentLoadInProgress=true;
+    // A file drop can begin even while a modal is open.
+    if (copyCheckDialog.open) copyCheckDialog.close('cancel');
+    if (copyResultDialog.open) copyResultDialog.close();
     const sources=[], pageInfo=[];
     let currentName='', pendingTask=null, firstCanvas=null, committed=false;
     setAppBusy(true);
@@ -164,7 +167,9 @@ function commitFrameEdit() {
 const copyResultDialog = document.getElementById('copy-result-dialog');
 const copyResultMessage = document.getElementById('copy-result-message');
 let copyResultTrigger;
-copyResultDialog.addEventListener('close', () => copyResultTrigger?.focus());
+copyResultDialog.addEventListener('close', () => {
+    if (!documentLoadInProgress && !document.querySelector('dialog[open]')) copyResultTrigger?.focus();
+});
 
 function showCopyResult(message, trigger) {
     copyResultTrigger = trigger;
@@ -172,58 +177,131 @@ function showCopyResult(message, trigger) {
     if (!copyResultDialog.open) copyResultDialog.showModal();
 }
 
-async function copyBoxToPages(onlyEmpty = false) {
-    const doc=state.pdfDoc, currentPage=state.pageNum, currentBox=state.cropBoxes[currentPage-1];
-    if (documentLoadInProgress || loading.style.display==='flex') return;
-    const trigger = document.activeElement;
-    if (!currentBox) return showCopyResult('現在のページに枠がありません。', trigger);
-    let result;
-    const paper=document.getElementById('source-paper-select').value;
-    const duplex=document.getElementById('page-sides-select').value==='duplex';
-    startOutputProgress('枠をコピー中…',state.numPages-1);
-    try {
-        await new Promise(requestAnimationFrame);
-        const project = frameProjection(doc, currentPage, currentBox, paper, duplex);
-        const updates=[],skipped=[];
-        let replaced = 0, unchanged = 0, added = 0, alreadySet = 0;
-        for(let n=1;n<=state.numPages;n++) {
-            if(n===currentPage)continue;
-            const previous = state.cropBoxes[n - 1];
-            const box = project(n);
-            if (box === undefined) continue;
-            if (onlyEmpty && previous) {
-                alreadySet++;
-                continue;
-            }
-            if (box === null) skipped.push(n);
-            else if (previous && Object.keys(box).every(key => Math.abs(box[key] - previous[key]) < 0.001)) {
-                unchanged++;
-            } else {
-                if (previous) replaced++;
-                else added++;
-                updates.push([n,box]);
-            }
-        }
-        if (replaced && !window.confirm(`${replaced}ページの既存の枠を置き換えます。新規 ${added}ページ、変更なし ${unchanged}ページ、適用不可 ${skipped.length}ページ。コピーしますか？`)) return;
-        for(const [n,box] of updates) {
-            state.cropBoxes[n-1]=box;
-            state.individualFrames.delete(n);
-        }
-        if(updates.length)saveHistory();
-        const applied = updates.length + unchanged;
-        if (applied) {
-            result = `対象の${applied}ページに同じ枠が設定されています。`;
-            result += `\n新規 ${added}ページ／置き換え ${replaced}ページ／設定済み ${unchanged}ページ`;
-        } else {
-            result = skipped.length ? '枠を設定できるページがありませんでした。'
-                : alreadySet ? '未設定のページはありません。' : 'コピー先のページがありません。';
-        }
-        if (skipped.length) result += `\n枠が用紙に収まらないページ（${skipped.length}ページ）: ${skipped.join('、')}`;
-    } catch(error) {
-        console.error(error);
-        result = '枠をコピーできませんでした。';
-    } finally {
-        setAppBusy(false);
+const copyCheckDialog = document.getElementById('copy-check-dialog');
+let copyReviewPending = false;
+
+function copyStateKey() {
+    return JSON.stringify([state.pageNum, state.cropBoxes, [...state.individualFrames], [...state.excludedPages],
+        document.getElementById('source-paper-select').value, document.getElementById('page-sides-select').value]);
+}
+
+// Projection, physical fit and per-file parity must be identical in review and apply.
+function planFrameCopy(onlyEmpty) {
+    const doc = state.pdfDoc, source = state.pageNum;
+    const paper = document.getElementById('source-paper-select').value;
+    const duplex = document.getElementById('page-sides-select').value === 'duplex';
+    const project = frameProjection(doc, source, state.cropBoxes[source - 1], paper, duplex);
+    const added = [], replaced = [], skipped = [];
+    let unchanged = 0, alreadySet = 0;
+    for (let page = 1; page <= state.numPages; page++) {
+        if (page === source) continue;
+        const previous = state.cropBoxes[page - 1];
+        const box = project(page);
+        if (box === undefined) continue;
+        if (onlyEmpty && previous) alreadySet++;
+        else if (box === null) skipped.push(page);
+        else if (previous && Object.keys(box).every(key => Math.abs(box[key] - previous[key]) < 0.001)) unchanged++;
+        else if (previous) replaced.push({page, box, individual: state.individualFrames.has(page)});
+        else added.push({page, box});
     }
-    if (result) showCopyResult(result, trigger);
+    return {doc, source, duplex, added, replaced, skipped, unchanged, alreadySet, key: copyStateKey()};
+}
+
+function askFrameCopy(plan) {
+    const {doc, source, duplex, added, replaced, skipped, unchanged} = plan;
+    const individual = replaced.filter(change => change.individual).length;
+    const excluded = [...added, ...replaced].filter(change => state.excludedPages.has(change.page)).length;
+    const face = getSourcePageInfo(doc, source).localPageNum % 2 ? '表面' : '裏面';
+    document.getElementById('copy-check-title').textContent =
+        source + 'ページの枠を' + (duplex ? '他の' + face : '他のページ') + 'にコピーしますか？';
+    document.getElementById('copy-check-summary').textContent =
+        '新規 ' + added.length + 'ページ ／ 上書き ' + replaced.length + 'ページ（うち個別設定 ' + individual + 'ページ）' +
+        '\n変更なし：同じ枠 ' + unchanged + 'ページ ／ 収まらない ' + skipped.length + 'ページ';
+    const notes = [];
+    if (individual) notes.push('上書きした枠は「このページだけ」から共通設定に変わります。');
+    if (excluded) notes.push('一括出力の対象外 ' + excluded + 'ページも変更します。出力対象は変わりません。');
+    const notice = document.getElementById('copy-check-notice');
+    notice.textContent = notes.join('\n');
+    notice.hidden = !notes.length;
+    const list = document.getElementById('copy-check-pages');
+    list.replaceChildren();
+    document.getElementById('copy-check-details').open = false;
+    document.getElementById('copy-only-empty').hidden = !added.length;
+    for (const {page, individual} of replaced) {
+        const info = getSourcePageInfo(doc, page);
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.page = page;
+        button.toggleAttribute('data-individual', individual);
+        const label = [page + 'ページ'];
+        if (individual) label.push('個別設定');
+        if (state.excludedPages.has(page)) label.push('一括出力の対象外');
+        if (doc.sources?.length > 1) label.push(info.name + ' の ' + info.localPageNum + 'ページ');
+        button.textContent = label.join(' · ');
+        button.onclick = () => copyCheckDialog.close('page:' + page);
+        list.append(button);
+    }
+    copyCheckDialog.returnValue = 'cancel';
+    return new Promise(resolve => {
+        copyCheckDialog.addEventListener('close', () => resolve(copyCheckDialog.returnValue), {once: true});
+        copyCheckDialog.showModal();
+    });
+}
+
+function applyFrameCopy(plan) {
+    const {added, replaced, skipped, unchanged, alreadySet} = plan;
+    const updates = [...added, ...replaced];
+    for (const {page, box} of updates) {
+        state.cropBoxes[page - 1] = box;
+        state.individualFrames.delete(page);
+    }
+    if (updates.length) saveHistory();
+    const applied = updates.length + unchanged;
+    let result;
+    if (applied) {
+        result = '対象の' + applied + 'ページに同じ枠が設定されています。';
+        result += '\n新規 ' + added.length + 'ページ／置き換え ' + replaced.length + 'ページ／設定済み ' + unchanged + 'ページ';
+    } else {
+        result = skipped.length ? '枠を設定できるページがありませんでした。'
+            : alreadySet ? '未設定のページはありません。' : 'コピー先のページがありません。';
+    }
+    if (skipped.length) result += '\n枠が用紙に収まらないページ（' + skipped.length + 'ページ）: ' + skipped.join('、');
+    return result;
+}
+
+async function copyBoxToPages(onlyEmpty = false) {
+    if (documentLoadInProgress || copyReviewPending || loading.style.display === 'flex') return;
+    const trigger = document.activeElement;
+    if (!state.cropBoxes[state.pageNum - 1]) return showCopyResult('現在のページに枠がありません。', trigger);
+    let plan;
+    try {
+        startOutputProgress('枠をコピー中…', state.numPages - 1);
+        try {
+            await new Promise(requestAnimationFrame);
+            plan = planFrameCopy(onlyEmpty);
+        } finally {
+            setAppBusy(false);
+        }
+        if (plan.replaced.length) {
+            copyReviewPending = true;
+            const choice = await askFrameCopy(plan);
+            if (documentLoadInProgress || plan.doc !== state.pdfDoc) return;
+            if (choice === 'cancel') return trigger?.focus();
+            if (plan.key !== copyStateKey()) return showCopyResult('枠や設定が変わったため、コピーしませんでした。', trigger);
+            if (choice.startsWith('page:')) {
+                state.pageNum = Number(choice.slice(5));
+                void renderAndUI();
+                pageInput.focus({preventScroll:true});
+                return;
+            }
+            if (choice === 'empty') plan = planFrameCopy(true);
+            else if (choice !== 'apply') return;
+        }
+        showCopyResult(applyFrameCopy(plan), trigger);
+    } catch (error) {
+        console.error(error);
+        showCopyResult('枠をコピーできませんでした。', trigger);
+    } finally {
+        copyReviewPending = false;
+    }
 }

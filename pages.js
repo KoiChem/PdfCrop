@@ -43,6 +43,16 @@ function setRosterVisibility(visible) {
     syncRosterPanel();
 }
 
+// Inspect existing pairs only. Exclusion does not consume or reassign a name.
+function rosterReview(mapping, duplex) {
+    return mapping.pagesByPerson.map(pages => {
+        const included = pages.filter(page => !state.excludedPages.has(page));
+        const partial = included.length > 0 && included.length < pages.length;
+        const missing = included.some(page => !hasCropFrame(state.cropBoxes[page - 1]));
+        return {needsReview: partial || missing, frontOnly: duplex && pages.length === 1};
+    });
+}
+
 function syncRosterPanel() {
     const roster = state.roster;
     const panel = pageTool('roster-panel');
@@ -56,7 +66,8 @@ function syncRosterPanel() {
     panel.hidden = !visible;
     pageTool('work-area').classList.toggle('with-roster', visible);
     const mapping = currentRosterMapping();
-    const mappingKey = mapping.pagesByPerson.map(pages => pages.length).join(',');
+    const faces = pageTool('page-sides-select').value === 'duplex';
+    const mappingKey = faces + ':' + mapping.pagesByPerson.map(pages => pages.length).join(',');
     if (rosterRows !== roster || rosterRowsMapping !== mappingKey) {
         rosterRowsMapping = mappingKey;
         rosterRows = roster;
@@ -70,11 +81,13 @@ function syncRosterPanel() {
             row.dataset.page = pageNum;
             const button = document.createElement('button');
             button.type = 'button';
-            const faces = pageTool('page-sides-select').value === 'duplex';
             const side = faces ? (mapping.pagesByPerson[person][0] === pageNum ? '・表面' : '・裏面') : '';
             button.textContent = `${number}　${name}${side}`;
+            const reason = document.createElement('span');
+            reason.className = 'review-reason';
+            button.append(reason);
             button.onclick = () => {
-                if (rosterCountWarning() || loading.style.display === 'flex') return;
+                if (rosterPrintWarning(currentRosterMapping()) || loading.style.display === 'flex') return;
                 const card = pageList.hidden ? null : pageGrid.querySelector(`[data-page="${pageNum}"]`);
                 if (narrowRoster.matches) rosterVisibility[rosterView()] = false;
                 state.pageNum = pageNum;
@@ -103,21 +116,47 @@ function syncRosterPanel() {
     const current = !warning ? nav.querySelector(`[data-page="${state.pageNum}"]`) : null;
     const query = pageTool('roster-search').value.trim().normalize('NFKC').toLowerCase();
     const filter = pageTool('roster-filter').value;
+    const reviewing = filter === 'review';
+    const review = rosterReview(mapping, faces);
+    const shown = new Set();
+    const previousFocus = nav.contains(document.activeElement) ? document.activeElement : null;
     for (const row of nav.children) {
         const button = row.querySelector('button');
         const checkbox = row.querySelector('input');
         const num = Number(row.dataset.page);
-        const matchesName = button.textContent.normalize('NFKC').toLowerCase().includes(query);
-        const matchesFilter = filter === 'all' || (filter === 'missing' && !state.cropBoxes[num - 1]) ||
-            (filter === 'excluded' && state.excludedPages.has(num));
+        const person = mapping.personByPage[num - 1];
+        const {needsReview, frontOnly} = review[person];
+        const excluded = state.excludedPages.has(num);
+        const missing = !hasCropFrame(state.cropBoxes[num - 1]);
+        const searchable = reviewing ? roster[person].join('　') : button.firstChild.textContent;
+        const matchesName = searchable.normalize('NFKC').toLowerCase().includes(query);
+        const matchesFilter = filter === 'all' || (filter === 'missing' && missing) ||
+            (filter === 'excluded' && excluded) || (reviewing && needsReview);
         row.hidden = Boolean(warning) || !matchesName || !matchesFilter;
+        row.toggleAttribute('data-review-start', reviewing && mapping.pagesByPerson[person][0] === num);
+        if (!row.hidden) shown.add(person);
+        const reason = button.querySelector('.review-reason');
+        const notes = [];
+        if (reviewing) notes.push(excluded ? '一括出力の対象外' : missing ? '枠未設定' : '枠あり');
+        if (frontOnly) notes.push('原稿に裏面なし');
+        reason.textContent = notes.join(' · ');
+        reason.hidden = !notes.length;
+        reason.toggleAttribute('data-ready', !excluded && !missing);
         button.disabled = Boolean(warning);
         checkbox.disabled = Boolean(warning);
-        checkbox.checked = !warning && !state.excludedPages.has(Number(row.dataset.page));
+        checkbox.checked = !warning && !excluded;
         if (row === current) button.setAttribute('aria-current', 'page');
         else button.removeAttribute('aria-current');
     }
-    if (visible && current && (opening || current !== rosterCurrentRow)) {
+    const count = pageTool('roster-review-count');
+    count.hidden = !reviewing || Boolean(warning);
+    if (!count.hidden) {
+        const frontOnly = review.filter(item => item.frontOnly).length;
+        count.textContent = (query ? '検索結果：' : '') + '要確認 ' + shown.size + '人' +
+            (frontOnly ? ' · 全体で裏面なし ' + frontOnly + '人' : '');
+    }
+    if (visible && previousFocus?.closest('.roster-row')?.hidden) pageTool('roster-filter').focus({preventScroll:true});
+    if (visible && current && !current.hidden && (opening || current !== rosterCurrentRow)) {
         const row = current.getBoundingClientRect();
         const bounds = nav.getBoundingClientRect();
         if (row.top < bounds.top) nav.scrollTop += row.top - bounds.top;

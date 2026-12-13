@@ -1,7 +1,14 @@
 // Real PDFs catch forward-only copying and global (rather than per-file) side selection.
 async () => {
-    const originalConfirm = window.confirm;
-    window.confirm = () => true;
+    async function confirmCopy() {
+        const copy = copyBoxToAll();
+        const dialog = document.getElementById('copy-check-dialog');
+        for (let i = 0; i < 150 && !dialog.open; i++) await new Promise(resolve => setTimeout(resolve, 10));
+        if (!dialog.open) throw new Error('Expected an overwrite confirmation');
+        document.getElementById('copy-apply').click();
+        await copy;
+        document.getElementById('copy-result-dialog').close();
+    }
     const failures=[],checks=[];
     const eq=(name,got,want)=>{if(JSON.stringify(got)!==JSON.stringify(want))failures.push(`${name}: ${JSON.stringify(got)} != ${JSON.stringify(want)}`);};
     const originalAlert=window.alert, notices=[];window.alert=m=>notices.push(m);
@@ -12,7 +19,7 @@ async () => {
         const mode=document.getElementById('page-sides-select');
         eq('simplex default',mode?.value,'simplex');
         state.pageNum=7;state.cropBoxes=Array.from({length:7},()=>({...other}));state.cropBoxes[6]={...frame};saveHistory();
-        await copyBoxToAll();
+        await confirmCopy();
         eq('last-page simplex updates every earlier page',state.cropBoxes,Array.from({length:7},()=>({...frame})));
         undo();eq('whole copy undo restores earlier frames',state.cropBoxes[0],other);eq('undo retains source',state.cropBoxes[6],frame);
         redo();eq('whole copy redo restores first frame',state.cropBoxes[0],frame);
@@ -22,12 +29,12 @@ async () => {
         eq('mode switch preserves frames',JSON.stringify(state.cropBoxes),before);
         checks.push('configuration has no eager frame mutation');
         state.pageNum=6;state.cropBoxes=Array.from({length:7},()=>({...other}));state.cropBoxes[5]={...frame};saveHistory();
-        await copyBoxToAll();
+        await confirmCopy();
         eq('front sides use local parity across odd-length boundary',state.cropBoxes,[frame,other,frame,frame,other,frame,other]);
         undo();eq('duplex undo restores prior front frame',state.cropBoxes[0],other);redo();
         checks.push('front copy includes earlier pages with per-file parity');
         state.pageNum=7;state.cropBoxes[6]={x:60,y:80,w:100,h:120};const back={...state.cropBoxes[6]};saveHistory();
-        await copyBoxToAll();
+        await confirmCopy();
         eq('back sides preserve front frames',state.cropBoxes,[frame,back,frame,frame,back,frame,back]);
         checks.push('back copy includes earlier pages and preserves front');
         eq('odd even toolbar action removed',!!document.getElementById('btn-copy-odd-even'),false);
@@ -43,5 +50,5 @@ async () => {
         if(failures.length)throw new Error(failures.join('\n'));
         return {passed:checks.length,checks};
     } finally {
-        window.confirm = originalConfirm;window.alert=originalAlert;}
+        window.alert=originalAlert;}
 }
