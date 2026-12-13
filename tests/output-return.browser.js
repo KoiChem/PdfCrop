@@ -36,6 +36,9 @@ async () => {
     el('print-roster').checked = true;
     setPageIncluded(4, false);
     await press('btn-preview');
+    el('preview-display').value = 'list';
+    el('preview-display').dispatchEvent(new Event('change'));
+    await wait();
     check(!el('preview-overview').hidden && p.plan.pageCount === 2, 'initial overview');
     await press(el('preview-overview').children[1]);
     const select = el('preview-source-select');
@@ -99,7 +102,7 @@ async () => {
     await press('btn-preview');
     check(state.exportScope === 'all' && p.plan.frames.length === 7 && el('btn-scope-all').getAttribute('aria-pressed') === 'true' &&
         !el('btn-scope-current').classList.contains('active'), 'fresh batch resets scope');
-    check(!el('preview-overview').hidden && el('preview-return').hidden && el('preview-edit-source').hidden, 'no stale source');
+    check(el('preview-display').value === 'auto' && p.pageIndex === 0 && el('preview-return').hidden && el('preview-edit-source').hidden, 'no stale source');
     await close('preview-close');
     return {passed:true};
 }

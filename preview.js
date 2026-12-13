@@ -4,29 +4,73 @@ const outputPreview = {
     stage:document.getElementById('preview-stage'),
     status:document.getElementById('preview-status'),
     select:document.getElementById('preview-layout-select'),
-    plan:null, pageIndex:0, revision:0, task:null, error:false, cache:new Map(),
+    plan:null, pageIndex:0, revision:0, error:false, cache:new Map(),
     returnTarget:null, refreshTarget:null
 };
 
 const previewOverview = document.getElementById('preview-overview');
-const previewOverviewToggle = document.getElementById('preview-overview-toggle');
+const previewDisplay = document.getElementById('preview-display');
+const spread = document.getElementById('preview-spread');
+const primary = document.getElementById('preview-primary');
+const secondary = document.getElementById('preview-secondary');
+const companionCanvas = document.getElementById('preview-secondary-canvas');
+const stream = document.getElementById('preview-stream');
 let overviewObserver;
 let overviewPlan;
 let overviewVisible = false;
 let sourceFrame;
+let streamObserver;
+const previewTasks = new Map();
 
 function setOutputOverview(visible) {
     overviewVisible = visible;
     previewOverview.hidden = !visible;
     outputPreview.stage.hidden = visible;
-    previewOverviewToggle.setAttribute('aria-pressed', String(visible));
-    if (visible) {
-        sourceFrame = null;
-        previewSourceChoice.hidden = true;
-        updateSourceEdit();
-        buildOutputOverview(outputPreview.plan);
-    }
+    if (visible) previewDisplay.value = 'list';
+    else if (previewDisplay.value === 'list') previewDisplay.value = 'auto';
+    if (!visible) buildOutputOverview(null);
 }
+
+function currentDisplay() {
+    const p = outputPreview;
+    const requested = previewDisplay.value;
+    if (requested === 'list') return 'list';
+    if (requested === 'single' || requested === 'stream') return requested;
+    if (p.plan.pageCount === 1) return 'single';
+    // Estimate the width of each fitted sheet, not the physical monitor orientation.
+    const [width, height] = p.plan.pageSize;
+    const fit = Math.min((p.stage.clientWidth - 42) / 2, (p.stage.clientHeight - 40) * width / height);
+    const narrow = p.stage.clientWidth < 1000 || p.dialog.clientWidth < p.dialog.clientHeight;
+    if (requested === 'auto' && narrow) return 'stream';
+    return fit >= 275 ? 'pair' : 'stream';
+}
+
+function fitPreviewSheets() {
+    const p = outputPreview;
+    const [width, height] = p.plan.pageSize;
+    const continuous = p.stage.dataset.display === 'stream';
+    const two = !secondary.hidden;
+    const available = p.stage.clientWidth - 24;
+    // Preserve the visible page and fractional position when the width changes
+    // without a mode change. Pixel offsets alone drift many pages in long batches.
+    const stride = () => stream.children[1].getBoundingClientRect().top - stream.children[0].getBoundingClientRect().top;
+    const anchor = continuous && stream.children.length > 1 ? p.stage.scrollTop / stride() : null;
+    const fitted = Math.min(two ? (available - 18) / 2 : available, (p.stage.clientHeight - 40) * width / height);
+    // Continuous sheets can extend below the viewport. Bound unusually tall, thin crops.
+    const size = continuous ? Math.min(available, 1160, 2000 * width / height) : fitted;
+    p.stage.style.setProperty('--sheet-width', Math.max(1, Math.floor(size)) + 'px');
+    p.stage.style.setProperty('--sheet-ratio', width + ' / ' + height);
+    if (anchor !== null) p.stage.scrollTop = anchor * stride();
+    positionPreviewSelection();
+}
+
+function setPreviewDisplay(value) {
+    const p = outputPreview;
+    previewDisplay.value = value;
+    setOutputOverview(value === 'list');
+    if (p.plan) return showOutputPreviewPage(p.pageIndex, sourceFrame?.pageNum);
+}
+previewDisplay.onchange = () => { void setPreviewDisplay(previewDisplay.value); };
 
 function buildOutputOverview(plan) {
     if (overviewPlan === plan) return;
@@ -52,7 +96,7 @@ function buildOutputOverview(plan) {
         button.append(canvas, `出力ページ ${index + 1}`);
         button.onclick = () => {
             setOutputOverview(false);
-            void showOutputPreviewPage(index);
+            void showOutputPreviewPage(index, index === outputPreview.pageIndex ? sourceFrame?.pageNum : undefined);
         };
         previewOverview.append(button);
         overviewObserver.observe(button);
@@ -101,36 +145,47 @@ function positionPreviewSelection() {
     mark.style.width = sourceFrame.drawWidth * sx + 'px';
     mark.style.height = sourceFrame.drawHeight * sy + 'px';
 }
-const previewResize = new ResizeObserver(positionPreviewSelection);
+const previewResize = new ResizeObserver(() => {
+    const p = outputPreview;
+    if (!p.plan || !p.dialog.open || overviewVisible) return;
+    if (currentDisplay() !== p.stage.dataset.display) {
+        void showOutputPreviewPage(p.pageIndex, sourceFrame?.pageNum);
+    } else {
+        fitPreviewSheets();
+    }
+});
 previewResize.observe(outputPreview.stage);
-previewResize.observe(outputPreview.canvas);
+previewResize.observe(outputPreview.dialog);
 
 function updateSourceEdit() {
     positionPreviewSelection();
     const button = document.getElementById('preview-edit-source');
-    button.hidden = !sourceFrame;
+    button.hidden = overviewVisible || !sourceFrame;
     if (!previewSourceChoice.hidden) previewSourceSelect.value = sourceFrame ? String(sourceFrame.pageNum) : '';
     if (sourceFrame) button.textContent = `元の${sourceFrame.pageNum}ページを編集`;
 }
 
-previewOverviewToggle.onclick = () => {
-    setOutputOverview(!overviewVisible);
-    if (!overviewVisible) void showOutputPreviewPage(outputPreview.pageIndex);
-};
-outputPreview.canvas.onclick = event => {
-    const plan = outputPreview.plan;
-    if (!plan) return;
-    const rect = outputPreview.canvas.getBoundingClientRect();
+outputPreview.stage.addEventListener('click', event => {
+    const p = outputPreview, plan = p.plan;
+    const canvas = event.target.closest('canvas');
+    if (!plan || !canvas) return;
+    const index = canvas === p.canvas ? p.pageIndex : Number(canvas.closest('[data-output-page]').dataset.outputPage);
+    const rect = canvas.getBoundingClientRect();
     const x = (event.clientX - rect.left) * plan.pageSize[0] / rect.width;
     const y = (event.clientY - rect.top) * plan.pageSize[1] / rect.height;
-    sourceFrame = outputPageFrames(plan, outputPreview.pageIndex).find(frame =>
+    const selected = outputPageFrames(plan, index).find(frame =>
         x >= frame.x && x <= frame.x + frame.drawWidth && y >= frame.y && y <= frame.y + frame.drawHeight);
-    updateSourceEdit();
-};
+    if (index !== p.pageIndex) {
+        void showOutputPreviewPage(index, selected?.pageNum, p.stage.scrollTop);
+    } else {
+        sourceFrame = selected;
+        updateSourceEdit();
+    }
+}, {capture:true});
 function editPreviewSource(pageNum) {
     // One crop per global source page. Page numbers are stable inside the same batch,
     // including for same-named PDFs and when an earlier page is excluded.
-    outputPreview.returnTarget = {pdfDoc:state.pdfDoc, pageNum};
+    outputPreview.returnTarget = {pdfDoc:state.pdfDoc, pageNum, display:previewDisplay.value};
     state.pageNum = pageNum;
     outputPreview.dialog.close();
     setPageView(false);
@@ -170,7 +225,7 @@ function restorePreviewSource(settings, plan, target) {
     const index = plan?.frames.findIndex(frame => frame.pageNum === target.pageNum) ?? -1;
     if (index >= 0) {
         p.pageIndex = Math.floor(index / plan.perPage);
-        setOutputOverview(false);
+        if (target.display) setOutputOverview(false);
         return target.pageNum;
     }
     const reason = settings.missingPages.includes(target.pageNum) ? '枠が未設定' :
@@ -184,8 +239,16 @@ function restorePreviewSource(settings, plan, target) {
 
 function stopOutputPreviewRender() {
     outputPreview.revision++;
-    if (outputPreview.task) outputPreview.task.cancel();
-    outputPreview.task=null;
+    for (const task of previewTasks.values()) task.cancel();
+    previewTasks.clear();
+    streamObserver?.disconnect();
+    if (primary.parentElement !== spread) spread.prepend(primary);
+    for (const canvas of stream.querySelectorAll('canvas')) canvas.width = canvas.height = 0;
+    stream.replaceChildren();
+    delete outputPreview.canvas.dataset.rendered;
+    delete companionCanvas.dataset.rendered;
+    companionCanvas.width = companionCanvas.height = 0;
+    primary.hidden = secondary.hidden = true;
 }
 
 function clearOutputPreviewCache() {
@@ -210,7 +273,8 @@ async function openOutputPreview(workspaceView = false) {
     const p=outputPreview;
     stopOutputPreviewRender(); clearOutputPreviewCache();
     p.plan=null; p.pageIndex=0; p.error=false; p.refreshTarget=null;
-    setOutputOverview(workspaceView);
+    previewDisplay.value = workspaceView ? p.returnTarget?.display ?? 'auto' : 'single';
+    setOutputOverview(previewDisplay.value === 'list');
     p.select.value=document.getElementById('layout-select').value;
     p.dialog.toggleAttribute('data-workspace', workspaceView);
     const nav = document.getElementById('preview-navigation');
@@ -246,7 +310,7 @@ async function refreshOutputPreview() {
     document.getElementById('roster-width-control').hidden =
         p.select.value === 'single' || !state.roster?.length || !roster.checked;
     p.error=false; p.stage.setAttribute('aria-busy','true'); p.status.textContent='配置を計算中…';
-    p.plan=null; buildOutputOverview(null); updateOutputPreviewControls();
+    p.plan=null; p.pairStart=undefined; buildOutputOverview(null); updateOutputPreviewControls();
     try {
         const settings=captureOutputSettings();
         if (!settings.rosterWarning && settings.layout !== 'single' && state.roster?.length && !roster.checked) {
@@ -267,7 +331,6 @@ async function refreshOutputPreview() {
         p.plan=plan;
         showOutputCheck(settings, plan);
         const selected = restorePreviewSource(settings, plan, target);
-        if (overviewVisible) buildOutputOverview(plan);
         await showOutputPreviewPage(p.pageIndex, selected);
     } catch (error) {
         if (revision!==p.revision || !p.dialog.open) return;
@@ -283,63 +346,187 @@ function failOutputPreview(error) {
     updateOutputPreviewControls();
 }
 
-async function showOutputPreviewPage(index, selectedPage) {
-    const p=outputPreview, plan=p.plan;
+// Render one page into its own surface. A cancelled stream slot cannot paint
+// again, even if it becomes visible in a later revision of the same document.
+async function drawPreviewSheet(canvas, index, current) {
+    const p = outputPreview, plan = p.plan;
+    const resolution = p.dialog.hasAttribute('data-workspace') ? 1280 : 800;
+    const scale = resolution / Math.max(...plan.pageSize);
+    canvas.width = Math.max(1, Math.round(plan.pageSize[0] * scale));
+    canvas.height = Math.max(1, Math.round(plan.pageSize[1] * scale));
+    const context = canvas.getContext('2d'), sx = canvas.width / plan.pageSize[0], sy = canvas.height / plan.pageSize[1];
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    const frames = outputPageFrames(plan, index);
+    context.strokeStyle = '#d1d5db';
+    for (const f of frames) context.strokeRect(f.x*sx+.5, f.y*sy+.5, f.drawWidth*sx-1, f.drawHeight*sy-1);
+    await new Promise(requestAnimationFrame);
+    for (const frame of frames) {
+        if (!current()) return;
+        const key = JSON.stringify([frame.pageNum, frame.box, frame.width, frame.height]);
+        let image = p.cache.get(key);
+        if (!image) {
+            let task;
+            try {
+                image = await renderCropCanvas(plan.pdfDoc, frame, Math.min(resolution / 800, resolution / Math.max(frame.width, frame.height)), t => {
+                    task = t;
+                    if (current()) previewTasks.set(canvas, t);
+                    else t.cancel();
+                });
+            } finally {
+                if (previewTasks.get(canvas) === task) previewTasks.delete(canvas);
+            }
+            if (!current()) { image.width = image.height = 0; return; }
+            p.cache.set(key, image);
+            // Keep roughly the same upper pixel budget in large and compact views.
+            if (p.cache.size > (resolution === 800 ? 32 : 12)) {
+                const first = p.cache.keys().next().value, old = p.cache.get(first);
+                old.width = old.height = 0;
+                p.cache.delete(first);
+            }
+        }
+        context.drawImage(image, frame.x*sx, frame.y*sy, frame.drawWidth*sx, frame.drawHeight*sy);
+        paintRosterLabel(context, frame, sx, sy);
+    }
+    canvas.dataset.rendered = 'true';
+}
+
+function setupStream(plan, current, scrollTop) {
+    const p = outputPreview;
+    // Reserve every page's exact geometry, but render only the nearby pages.
+    // The active page always owns the main canvas and the UI-only selection.
+    const pending = new Set();
+    let draining = false;
+    async function drain() {
+        if (draining) return;
+        draining = true;
+        try {
+            for (const slot of pending) {
+                pending.delete(slot);
+                if (!current()) return;
+                const canvas = document.createElement('canvas');
+                const index = Number(slot.dataset.outputPage);
+                canvas.setAttribute('aria-label', '出力 ' + (index + 1) + 'ページ');
+                slot.append(canvas);
+                const live = () => current() && canvas.parentElement === slot;
+                try {
+                    await drawPreviewSheet(canvas, index, live);
+                } catch (error) {
+                    if (live()) failOutputPreview(error);
+                }
+            }
+        } finally { draining = false; }
+    }
+    streamObserver = new IntersectionObserver(entries => {
+        if (!current()) return;
+        for (const entry of entries) {
+            const slot = entry.target, canvas = slot.firstElementChild;
+            if (entry.isIntersecting) {
+                if (!canvas) pending.add(slot);
+            } else {
+                pending.delete(slot);
+                if (canvas) {
+                    previewTasks.get(canvas)?.cancel();
+                    canvas.remove();
+                    canvas.width = canvas.height = 0;
+                }
+            }
+        }
+        void drain();
+    }, {root:p.stage, rootMargin:'180px 0px'});
+    for (let i = 0; i < plan.pageCount; i++) {
+        const slot = document.createElement('div');
+        slot.dataset.outputPage = i;
+        slot.dataset.caption = '出力 ' + (i + 1) + 'ページ';
+        slot.className = 'preview-slot';
+        stream.append(slot);
+        if (i === p.pageIndex) slot.append(primary);
+        else streamObserver.observe(slot);
+    }
+    const slot = stream.children[p.pageIndex];
+    p.stage.scrollTop = scrollTop ?? (slot.offsetTop - 29);
+}
+
+function arrangePreview(plan, mode, current, scrollTop) {
+    const p = outputPreview;
+    p.stage.dataset.display = mode;
+    const label = {pair:'2ページ横並び', single:'1ページ', stream:'縦に連続', list:'一覧'}[mode];
+    previewDisplay.options[0].textContent = previewDisplay.value === 'auto' ? '自動（' + label + '）' : '自動';
+    const pair = previewDisplay.querySelector('[value="pair"]');
+    pair.textContent = previewDisplay.value === 'pair' && mode !== 'pair' ? '2ページ（現在は' + label + '）' : '2ページ横並び';
+    primary.hidden = mode === 'list';
+    p.stage.tabIndex = mode === 'stream' ? 0 : -1;
+    // The final odd sheet shares a spread with the previous one. Activating
+    // either member of an existing spread must not reorder the comparison.
+    if (mode === 'pair' && p.pageIndex !== p.pairStart && p.pageIndex !== p.pairStart + 1) {
+        p.pairStart = Math.min(p.pageIndex - p.pageIndex % 2, plan.pageCount - 2);
+    }
+    const other = p.pageIndex === p.pairStart ? p.pageIndex + 1 : p.pairStart;
+    secondary.hidden = mode !== 'pair';
+    spread.hidden = mode === 'stream';
+    stream.hidden = mode !== 'stream';
+    if (mode === 'list') {
+        buildOutputOverview(plan);
+        previewOverview.querySelector('[aria-current]')?.removeAttribute('aria-current');
+        const active = previewOverview.children[p.pageIndex];
+        active.setAttribute('aria-current', 'page');
+        active.scrollIntoView({block:'nearest'});
+        return;
+    }
+    primary.dataset.caption = '出力 ' + (p.pageIndex + 1) + 'ページ';
+    p.canvas.setAttribute('aria-label', primary.dataset.caption);
+    fitPreviewSheets();
+    if (mode === 'stream') {
+        setupStream(plan, current, scrollTop);
+    } else {
+        p.stage.scrollTop = 0;
+        if (!secondary.hidden) {
+            secondary.dataset.outputPage = other;
+            secondary.dataset.caption = '出力 ' + (other + 1) + 'ページ';
+            companionCanvas.setAttribute('aria-label', secondary.dataset.caption);
+            secondary.style.order = other < p.pageIndex ? -1 : 1;
+        }
+    }
+}
+
+async function showOutputPreviewPage(index, selectedPage, scrollTop) {
+    const p = outputPreview, plan = p.plan;
     if (!plan || !p.dialog.open) return;
     stopOutputPreviewRender();
-    const revision=p.revision;
-    const current=()=>revision===p.revision && p.dialog.open;
-    p.pageIndex=Math.max(0,Math.min(index,plan.pageCount-1));
+    const revision = p.revision;
+    const current = () => revision === p.revision && p.dialog.open;
+    p.pageIndex = Math.max(0, Math.min(index, plan.pageCount - 1));
     const visibleFrames = outputPageFrames(plan, p.pageIndex);
     previewSourceChoice.hidden = overviewVisible || visibleFrames.length < 2;
     previewSourceSelect.replaceChildren();
     if (!previewSourceChoice.hidden) {
         previewSourceSelect.append(new Option('選択する', ''));
-        for (const frame of visibleFrames) previewSourceSelect.append(new Option(`${frame.pageNum}ページ`, frame.pageNum));
+        for (const frame of visibleFrames) previewSourceSelect.append(new Option(frame.pageNum + 'ページ', frame.pageNum));
     }
-    sourceFrame = overviewVisible ? null : visibleFrames.length === 1 ? visibleFrames[0] :
-        visibleFrames.find(frame => frame.pageNum === selectedPage);
+    sourceFrame = visibleFrames.length === 1 ? visibleFrames[0] : visibleFrames.find(frame => frame.pageNum === selectedPage);
+    p.error = false;
+    updateOutputPreviewControls();
     updateSourceEdit();
-    p.error=false; updateOutputPreviewControls();
-    const scale=800/Math.max(...plan.pageSize);
-    p.canvas.width=Math.max(1,Math.round(plan.pageSize[0]*scale));
-    p.canvas.height=Math.max(1,Math.round(plan.pageSize[1]*scale));
-    const context=p.canvas.getContext('2d'), sx=p.canvas.width/plan.pageSize[0], sy=p.canvas.height/plan.pageSize[1];
-    context.fillStyle='#fff'; context.fillRect(0,0,p.canvas.width,p.canvas.height);
-    const frames=outputPageFrames(plan,p.pageIndex);
-    context.strokeStyle='#d1d5db';
-    for (const f of frames) context.strokeRect(f.x*sx+.5,f.y*sy+.5,f.drawWidth*sx-1,f.drawHeight*sy-1);
-    p.stage.setAttribute('aria-busy','true'); p.status.textContent='画像を表示中…';
-    // Paint page geometry before starting raster work, so controls stay responsive.
-    await new Promise(requestAnimationFrame);
+    const mode = currentDisplay();
+    arrangePreview(plan, mode, current, scrollTop);
+    positionPreviewSelection();
+    if (overviewVisible) {
+        p.stage.setAttribute('aria-busy','false');
+        p.status.textContent = '';
+        return;
+    }
+    p.stage.setAttribute('aria-busy','true');
+    p.status.textContent = '画像を表示中…';
     try {
-        for (const frame of frames) {
-            if (!current()) return;
-            const key=JSON.stringify([frame.pageNum,frame.box,frame.width,frame.height]);
-            let image=p.cache.get(key);
-            if (!image) {
-                let task;
-                image=await renderCropCanvas(plan.pdfDoc,frame,Math.min(1,800/Math.max(frame.width,frame.height)),t=>{
-                    task=t;
-                    if (current()) p.task=t; else t.cancel();
-                });
-                if (p.task===task) p.task=null;
-                if (!current()) { image.width=0; image.height=0; return; }
-                p.cache.set(key,image);
-                if (p.cache.size>32) {
-                    const first=p.cache.keys().next().value, old=p.cache.get(first);
-                    old.width=0; old.height=0; p.cache.delete(first);
-                }
-            }
-            context.drawImage(image,frame.x*sx,frame.y*sy,frame.drawWidth*sx,frame.drawHeight*sy);
-            paintRosterLabel(context, frame, sx, sy);
-        }
-        if (current()) {
-            p.stage.setAttribute('aria-busy','false'); p.status.textContent='';
+        await drawPreviewSheet(p.canvas, p.pageIndex, current);
+        if (current() && !secondary.hidden) await drawPreviewSheet(companionCanvas, Number(secondary.dataset.outputPage), current);
+        if (current() && !p.error) {
+            p.stage.setAttribute('aria-busy','false');
+            p.status.textContent = '';
             updateOutputPreviewControls();
         }
     } catch (error) {
-        if (current() && error.name!=='RenderingCancelledException') failOutputPreview(error);
+        if (current() && error.name !== 'RenderingCancelledException') failOutputPreview(error);
     }
 }
 
