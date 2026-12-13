@@ -158,9 +158,10 @@ function commitFrameEdit() {
             }
         }
     }
-    document.getElementById('frame-copy-status').textContent = skipped.length
-        ? `枠が収まらないページ: ${skipped.join('、')}`
-        : updated ? `${updated}ページに反映しました` : '';
+    const status = [];
+    if (updated) status.push(`他の${updated}ページに自動反映済み`);
+    if (skipped.length) status.push(`枠が収まらないページ: ${skipped.join('、')}`);
+    document.getElementById('frame-copy-status').textContent = status.join(' ／ ');
     saveHistory();
 }
 
@@ -168,7 +169,11 @@ const copyResultDialog = document.getElementById('copy-result-dialog');
 const copyResultMessage = document.getElementById('copy-result-message');
 let copyResultTrigger;
 copyResultDialog.addEventListener('close', () => {
-    if (!documentLoadInProgress && !document.querySelector('dialog[open]')) copyResultTrigger?.focus();
+    if (documentLoadInProgress || document.querySelector('dialog[open]')) return;
+    // A successful empty-only copy may disable its own trigger. Never focus overwrite instead.
+    if (copyResultTrigger?.id === 'btn-copy-empty' && copyResultTrigger.disabled) {
+        document.getElementById('copy-heading').focus();
+    } else copyResultTrigger?.focus();
 });
 
 function showCopyResult(message, trigger) {

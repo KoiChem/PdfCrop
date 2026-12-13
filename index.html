@@ -11,7 +11,7 @@
         
         /* 固定表示（Pinned）時のCSS */
         .toolbar.pinned { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); width: calc(100% - 20px); max-width: 1400px; margin-bottom: 0; }
-        #toolbar-spacer { display: none; width: 100%; max-width: 1400px; margin-bottom: 15px; }
+        #toolbar-spacer { display: none; width: 100%; max-width: 1400px; margin-bottom: 0; }
 
         .toolbar-main, .toolbar-section, .toolbar-output { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; min-width: 0; }
         .toolbar-main { padding-right: 38px; }
@@ -31,7 +31,7 @@
         /* クロップ枠のUI */
         #crop-overlay { position: absolute; border: 2px dashed #ff0000; background: rgba(255, 0, 0, 0.1); cursor: move; display: none; box-sizing: border-box; }
         #crop-dimensions { position: absolute; left: 0; bottom: calc(100% + 5px); background: #a8212e; color: white; padding: 3px 7px; border-radius: 5px; white-space: nowrap; pointer-events: none; }
-        #crop-fields { margin: 8px 0 0; border: 1px solid #d1d9e6; border-radius: 6px; padding: 6px 10px; }
+        #crop-fields { margin: 0; border: 1px solid #d1d9e6; border-radius: 6px; padding: 6px 10px; }
         #crop-fields summary { cursor: pointer; }
         #crop-fields .control-group { padding-block: 8px 2px; }
         #crop-fields input { width: 76px; }
@@ -45,15 +45,10 @@
         [data-resize="ne"], [data-resize="sw"] { cursor: nesw-resize; }
 
         
-        /* 枠近傍のコピーボタン */
-        #box-actions { position: absolute; left: 0; display: flex; gap: 4px; white-space: nowrap; cursor: default; }
-        #box-actions button { padding: 3px 8px; font-size: 11px; font-weight: bold; background: #fff; border: 1px solid #0066cc; color: #0066cc; border-radius: 4px; cursor: pointer; box-shadow: 0 2px 4px rgba(0,0,0,0.2); }
-        #box-actions button:hover { background: #0066cc; color: #fff; }
-
         /* ズーム用カスタムメニュー */
-        #zoom-menu { display: none; position: absolute; background: white; border: 1px solid #ccc; box-shadow: 0 2px 5px rgba(0,0,0,0.2); z-index: 2000; border-radius: 4px; overflow: hidden; }
-        #zoom-menu div { padding: 8px 15px; cursor: pointer; font-size: 12px; }
-        #zoom-menu div:hover { background: #eee; }
+        #zoom-menu { position: fixed; background: white; padding: 5px; border: 1px solid var(--line); border-radius: 7px;
+            box-shadow: 0 2px 10px #17253730; z-index: 2000; max-height: calc(100dvh - 24px); overflow: auto; }
+        #zoom-menu button { display: block; width: 100%; border: 0; min-height: 32px; }
 
         button { padding: 4px 8px; cursor: pointer; border: 1px solid #ccc; background: #fafafa; border-radius: 4px; font-size: 12px; }
         button:hover:not(:disabled) { background: #eee; }
@@ -76,6 +71,10 @@
         /* D&Dドロップゾーン */
         #crop-guide { width: min(100%, 1600px); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; box-sizing: border-box; background: #e9f0fc; padding: 6px 10px; border-radius: 7px; }
         #crop-guide-text { flex: 1; }
+        #crop-guide[data-warning] { background: #fff3df; }
+        #crop-guide[data-warning] #crop-guide-text, #preview-unframed {
+            color: var(--amber); font-weight: 600; border-inline-start: 3px solid #ae630c; padding-inline-start: 7px;
+        }
         #welcome { width: min(680px, calc(100% - 32px)); margin: clamp(24px, 8vh, 80px) auto; }
         #welcome h1 { font-size: 21px; margin: 0 0 18px; }
         .open-panel { padding: clamp(20px, 5vw, 54px); text-align: center; border: 2px dashed #9baecb; border-radius: 14px; background: white; }
@@ -100,8 +99,8 @@
 
         
         /* 出力ボタン用スタイル */
-        .export-btn { background: #e8f5e9; border-color: #a5d6a7; color: #2e7d32; font-weight: bold; }
-        button.export-btn:hover:not(:disabled) { background: #c8e6c9; }
+        .export-btn { background: white; border-color: var(--blue); color: var(--blue); font-weight: 600; }
+        button.export-btn:hover:not(:disabled) { background: var(--tint); }
 
         /* ツールバーのアイコンボタン用 */
         .icon-btn { display: inline-flex; align-items: center; justify-content: center; padding: 4px; }
@@ -205,7 +204,8 @@
         #output-preview-dialog[open] { display: flex; flex-direction: column; }
         #output-preview-dialog[data-workspace][open] { position: fixed; inset: 0; width: 100%; height: 100dvh; margin: 0; border-radius: 0; box-shadow: none; }
         .output-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
-        .output-tabs button[aria-current] { color: #234a91; background: #e9f0fd; border-color: #234a91; font-weight: 700; }
+        #preview-current-tab { display: flex; align-items: center; margin-inline-start: 4px; font-size: 15px;
+            color: var(--blue); border-bottom: 3px solid var(--blue); padding: 3px 4px 0; }
         .roster-filters { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 8px 8px; }
         .roster-filters input { flex: 1 1 100px; min-width: 0; }
         .roster-filters input, .roster-filters select { min-height: 30px; }
@@ -229,13 +229,16 @@
         .preview-header { justify-content: space-between; border-bottom: 1px solid #ddd; }
         .preview-header h2 { margin: 0; font-size: 17px; }
         .preview-controls { flex: 0 1 auto; gap: 8px 12px; max-height: 42dvh; overflow: auto; }
-        .preview-controls label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-        .preview-check { flex: 1 0 100%; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; background: #f0f5fc; padding: 8px 12px; box-sizing: border-box; border-radius: 6px; }
+        .preview-controls label, .preview-header label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; max-width: 100%; }
+        .preview-controls input, .preview-controls select, .preview-header select { min-width: 0; }
+        .preview-header .control-group { justify-content: end; }
+        .preview-check { flex: 1 0 100%; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; background: #f0f5fc; padding: 8px 12px; box-sizing: border-box; border-radius: 6px; }
         #preview-summary { margin: 0; color: #203e69; font-weight: 600; line-height: 1.6; }
-        #preview-unframed, #preview-return { margin: 0; color: #854400; }
-        #preview-fix-missing { color: #234a91; border-color: #aebfd9; background: white; }
+        #preview-unframed, #preview-return { margin: 0; color: var(--amber); }
+        #preview-unframed { background: #fff3df; padding: 4px 7px; }
+        #preview-fix-missing { color: var(--blue); border-color: var(--control-line); background: white; }
         #output-warning:empty { display: none; }
-        #preview-filenames { overflow-wrap: anywhere; color: #475569; font-size: 12px; }
+        #preview-filenames { overflow-wrap: anywhere; min-width: 0; color: #475569; font-size: 13px; }
         #preview-selection { position: absolute; pointer-events: none; outline: 3px solid #1265c2; box-shadow: inset 0 0 0 1px white; }
         #preview-stage { position: relative; flex: 1; background: #e9edf2; overflow: hidden; }
         #preview-display { min-height: 32px; }
@@ -250,7 +253,7 @@
         #preview-stage:focus-visible { outline-offset: -3px; }
         .preview-slot #preview-primary { position: absolute; inset: 0; width: 100%; height: 100%; box-shadow: none; }
         .preview-slot:has(#preview-primary)::before { content: none; }
-        #preview-overview button[aria-current="page"] { outline: 2px solid var(--blue); }
+        #preview-overview button[aria-current="page"] { box-shadow: inset 0 0 0 2px var(--blue); }
         #output-preview-dialog[data-workspace] :is(.preview-header, .preview-controls, .preview-footer) { padding-block: 7px; }
         #preview-status { min-height: 1.2em; margin: 0; padding: 4px 16px; font-size: 12px; color: #475569; }
         #preview-overview { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); gap: 12px; padding: 16px; background: #e9edf2; align-content: start; }
@@ -276,13 +279,20 @@
         #roster-paste { width: 100%; box-sizing: border-box; margin: 8px 0; }
         #roster-review { max-height: 30vh; overflow: auto; }
         #roster-review table { width: 100%; text-align: left; overflow-wrap: anywhere; }
-        #output-warning, #roster-status { color: #8a3500; }
-        :root { color-scheme: light; --ink: #172537; --blue: #234a91; --tint: #eaf1ff; --line: #b8c5d4; }
+        :root { color-scheme: light; --control-line: #8191a5; --amber: #854400; --ink: #172537; --blue: #234a91; --tint: #eaf1ff; --line: #b8c5d4; }
         body { background: #f1f4f8; color: var(--ink); accent-color: var(--blue); }
-        button, select, input[type="text"], input[type="number"] { color: var(--ink); border-color: var(--line); border-radius: 6px; }
+        button, .toggle-btn, select, input[type="text"], input[type="search"], input[type="number"] { font-size: 13px; }
+        button { color: var(--ink); border-color: var(--line); border-radius: 6px; }
+        select, input[type="text"], input[type="number"], input[type="search"], textarea {
+            color: var(--ink); border: 1px solid var(--control-line); border-radius: 5px;
+        }
+        input[type="search"] { padding-inline: 7px; }
         button { background: #fff; min-height: 36px; padding: 5px 10px; }
         button:hover:not(:disabled) { background: #f0f4fb; }
-        :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+        :focus-visible { outline: 3px solid #0755aa; outline-offset: 1px; }
+        :is(button, select, input, textarea, summary):focus-visible { box-shadow: 0 0 0 1px white; }
+        #roster-nav, #copy-check-pages, .preview-controls, #range-inspector { scroll-padding: 5px; }
+        #page-list :focus-visible, #work-area.flow-dock :focus-visible { scroll-margin-top: var(--roster-top, 10px); }
         .toggle-btn.active, .pin-btn.active { background: var(--tint); color: var(--blue); border-color: var(--blue); font-weight: 700; }
         .pin-btn.active svg { stroke: var(--blue); fill: var(--blue); }
         .primary-btn, .primary-btn:hover:not(:disabled) { color: white; background: var(--blue); border-color: var(--blue); font-weight: 700; }
@@ -290,14 +300,29 @@
         .toolbar-main > .toolbar-section:first-child { width: 100%; }
         #btn-preview { margin-inline-start: auto; }
         .list-mode #source-file-control:has(option:only-child) { display: none; }
-        #editor-controls { flex-basis: 100%; border-top: 1px solid #e0e6ef; padding-top: 8px; }
+        #editor-controls { flex-wrap: nowrap; }
+        .toolbar button, .stacked .roster-panel-header button, #crop-remove { padding-block: 4px; }
+        #crop-fields input { padding-block: 3px; }
+        @media (min-width: 761px) and (max-width: 1099px) {
+            .toolbar-section, .toolbar .control-group { column-gap: 6px; }
+            #source-file-control span { display: none; }
+            .toolbar button:not(.icon-btn):not(.pin-btn) { padding-inline: 7px; }
+            #source-file-select { width: clamp(94px, 100vw - 800px, 150px); }
+        }
+        @media (max-width: 879px) {
+            #btn-preview { order: -1; }
+            .toolbar-section > .control-group:first-child { order: -2; }
+        }
         .list-controls { margin-bottom: 8px; }
         .control-group, .toggle-group { gap: 8px; }
         #page-grid { --thumb: 170px; }
         #page-grid.duplex-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--thumb) * 2 + 24px)), 1fr)); }
         .page-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 8px; border: 1px solid #cbd5e1; border-radius: 8px; align-content: start; }
-        .page-pair h3 { grid-column: 1 / -1; margin: 2px 0 4px; font-size: 14px; }
+        .page-pair h3 { overflow-wrap: anywhere; grid-column: 1 / -1; margin: 2px 0 4px; font-size: 14px; }
         .page-card { min-width: 0; }
+        .roster-row button, .page-card button { min-width: 0; }
+        #frame-copy-status { overflow-wrap: anywhere; }
+        #range-inspector select { max-width: 100%; }
         .face-mark, #editor-face { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; color: #234a91; opacity: .12; font-weight: bold; font-size: clamp(24px, 5vw, 64px); }
         #editor-face { opacity: .07; font-size: clamp(60px, 12vw, 140px); }
 
@@ -308,10 +333,10 @@
         .page-source { font-size: 12px; color: #465873; }
         .page-thumb { aspect-ratio: 4 / 5; background: #e9eef5; }
         .page-thumb canvas { position: absolute; inset: 0; object-fit: contain; }
-        .page-frame { font-size: 12px; color: #854400; }
+        .page-frame { font-size: 13px; color: var(--amber); font-weight: 600; }
         #preview-stage { min-height: 100px; }
         #output-preview-dialog { overflow: auto; }
-        #output-warning, #roster-status { color: #854400; }
+        #output-warning, #roster-status { color: var(--amber); }
         @media (max-width: 520px) {
             button, .toolbar button, #output-preview-dialog button, .page-card-header label { min-height: 44px; }
             .toolbar-main { gap: 8px; }
@@ -321,10 +346,19 @@
         html.restoring-list { overflow-anchor: none; }
         #work-area { display: grid; width: 100%; max-width: 1600px; grid-template-columns: minmax(0, 1fr); gap: 14px; }
         #range-inspector { order: 2; align-self: start; background: #fff; border: 1px solid #d9e1ed; border-radius: 10px; padding: 10px; box-sizing: border-box; min-width: 0; }
-        #range-actions { display: flex; flex-wrap: wrap; align-items: start; gap: 10px; }
+        #range-actions { display: grid; align-items: start; gap: 10px; }
         #range-actions .control-group { gap: 8px; }
-        #range-actions details { flex: 1 0 100%; }
-        #range-actions > label { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+        .source-settings { display: grid; gap: 8px; padding: 8px; border: 1px solid #d4deed; border-radius: 7px; min-width: 0; }
+        .source-settings label { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+        .source-settings select { max-width: 100%; }
+        #btn-copy-empty:disabled { opacity: 1; color: #536175; background: #f4f6f9; border-color: #d4deed; }
+        #btn-copy-empty:not(:disabled) { background: var(--tint); border-color: var(--blue); color: var(--blue); font-weight: 700; }
+        #btn-copy-empty:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--blue); }
+        #crop-fields { min-width: 0; }
+        #crop-fields .control-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        #crop-fields .control-group label { display: flex; align-items: center; gap: 4px; }
+        #crop-fields input { min-width: 0; flex: 1; box-sizing: border-box; }
+        #crop-remove { grid-column: 1 / -1; justify-self: end; min-height: 30px; }
         #work-area[data-layout="focus"] #range-inspector { display: none; }
         @media (min-width: 1000px) {
             #work-area:where(:not([data-layout="stack"]):not([data-layout="focus"])):has(#range-inspector:not([hidden])) { grid-template-columns: minmax(0, 1fr) 270px; }
@@ -336,7 +370,7 @@
             #range-inspector { position: fixed; bottom: 8px; left: 10px; right: 10px; z-index: 3; max-height: min(34dvh, 285px); overflow: auto; }
             #work-area:not([data-layout="focus"]):has(#range-inspector:not([hidden])) { padding-bottom: calc(var(--dock-height, 0px) + 18px); }
         }
-        #work-area[data-layout="stack"] { grid-template-columns: minmax(0, 1fr); }
+        #work-area[data-layout="stack"]:has(#range-inspector:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
         #work-area[data-layout="stack"] #range-inspector { position: fixed; bottom: 8px; left: 10px; right: 10px; z-index: 3; max-height: min(34dvh, 285px); overflow: auto; }
         #work-area[data-layout="stack"]:has(#range-inspector:not([hidden])) { padding-bottom: calc(var(--dock-height, 0px) + 18px); }
 
@@ -346,9 +380,7 @@
         #paper-scroll .workspace { flex: 0 0 auto; }
         #paper-controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 14px; align-self: center; padding: 6px 12px; margin: 8px 0; background: white; border: 1px solid #d4deed; border-radius: 16px; max-width: 100%; box-sizing: border-box; }
         #paper-controls button { min-height: 34px; }
-        #range-actions { display: grid; }
-        #crop-fields { order: -2; margin: 0; }
-        .copy-card { order: -1; display: grid; gap: 8px; border: 1px solid #d4deed; border-radius: 7px; padding: 8px; min-width: 0; }
+        .copy-card { display: grid; gap: 8px; border: 1px solid #d4deed; border-radius: 7px; padding: 8px; min-width: 0; }
         .copy-card h3 { margin: 0; font-size: 13px; }
         .copy-card button { min-height: 34px; }
         @media (max-width: 999px) {
@@ -369,19 +401,28 @@
             }
         }
         #work-area[data-layout="stack"] #range-actions { grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); }
-        #range-actions > label, #range-actions > .control-group { padding: 8px; border: 1px solid #d4deed; border-radius: 7px; }
         .frame-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 0; }
         #frame-copy-status { display: block; color: #485a70; }
         #frame-copy-status:empty { display: none; }
         @media (max-width: 999px) { #work-area:not([data-layout="focus"]) { --paper-dock: var(--dock-height, 0px); } }
         #work-area[data-layout="stack"] { --paper-dock: var(--dock-height, 0px); }
 
+        /* When even the page controls would be behind a fixed dock, let it follow the paper. */
+        #work-area.flow-dock:has(#range-inspector:not([hidden])) { padding-bottom: 0; }
+        #work-area.flow-dock #range-inspector { position: static; max-height: none; overflow: visible; }
+        #work-area.flow-dock #paper-scroll { --paper-dock: 0px; }
+
         #roster-panel { position: sticky; top: var(--roster-top, 10px); align-self: start; min-width: 0;
             max-height: calc(100dvh - var(--roster-top, 10px) - 10px); display: flex; flex-direction: column;
             background: #fff; border: 1px solid var(--line); border-radius: 9px; }
+        @media (min-width: 761px) {
+            #work-area:has(#range-inspector:not([hidden])) #roster-panel:not(.stacked) {
+                max-height: max(170px, calc(100dvh - var(--paper-top, 145px) - 12px));
+            }
+        }
         .roster-panel-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; }
         .roster-panel-header h2 { font-size: 15px; margin: 0; }
-        #roster-panel-warning { margin: 0; padding: 0 10px 8px; color: #854400; }
+        #roster-panel-warning { overflow-wrap: anywhere; margin: 0; padding: 0 10px 8px; color: #854400; }
         #roster-nav { overflow: auto; overscroll-behavior: contain; padding: 5px 8px 8px; }
         #roster-nav button { display: block; width: 100%; text-align: left; min-height: 40px; overflow-wrap: anywhere; }
         .roster-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: stretch; }
@@ -394,13 +435,18 @@
         .page-card { scroll-margin-top: var(--roster-top, 10px); }
         .page-card[aria-current="page"] { background: var(--tint); }
         #roster-nav button[aria-current="page"] { background: var(--tint); border-color: var(--blue); font-weight: 700; }
-        /* In the stacked editor keep the current answer visible below a long roster. */
-        @media (min-width: 761px) {
-            #work-area[data-layout="stack"]:has(#range-inspector:not([hidden])) #roster-panel { max-height: max(205px, 26dvh); }
-        }
-        @media (min-width: 761px) and (max-width: 999px), (min-width: 761px) and (orientation: portrait) {
-            #work-area[data-layout="auto"]:has(#range-inspector:not([hidden])) #roster-panel { max-height: max(205px, 26dvh); }
-        }
+        /* In the stacked editor keep search/filter and the current person above the paper. */
+        #roster-panel.stacked { position: static; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 6px; padding: 6px 8px; max-height: none; }
+        .stacked .roster-panel-header { display: contents; }
+        .stacked .roster-filters { grid-column: 2; grid-row: 1; padding: 0; }
+        .stacked .roster-filters input { flex-grow: 1; max-width: 280px; }
+        .stacked .roster-panel-header button { min-height: 30px; }
+        .stacked #roster-panel-warning, .stacked #roster-review-count { grid-column: 1 / -1; padding: 0; }
+        .stacked #roster-nav { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 4px; max-height: min(22dvh, 220px); }
+        .stacked #roster-nav:not(:has(.roster-row:not([hidden]))) { display: none; }
+        .stacked .roster-row { margin: 0; gap: 2px; }
+        .stacked .roster-row button { padding: 4px 6px; }
+        .stacked .roster-row[data-review-start] { border: 0; padding: 0; }
         @media (max-width: 760px) {
             #work-area.with-roster { grid-template-columns: minmax(0, 1fr); }
             #roster-panel { position: fixed; left: 10px; width: min(290px, calc(100vw - 20px)); z-index: 1001;
@@ -437,11 +483,19 @@
                 <button id="roster-visibility" class="toggle-btn" aria-controls="roster-panel" aria-pressed="false" hidden>名簿表示</button>
                 <input type="file" id="file-input" accept="application/pdf,.pdf" multiple hidden aria-label="PDFファイルを開く">
             </div>
-            <label id="source-file-control" hidden>ファイル:
+            <label id="source-file-control" hidden><span>ファイル:</span>
                 <select id="source-file-select" aria-label="元ファイル"></select>
             </label>
-            <label>配置 <select id="workspace-layout"><option value="auto">自動</option><option value="side">左右に配置</option><option value="stack">上下に配置</option><option value="focus">原稿に集中</option></select></label>
+            <label>画面の配置 <select id="workspace-layout"><option value="auto">自動</option><option value="side">左右に配置</option><option value="stack">上下に配置</option><option value="focus">原稿に集中</option></select></label>
             <button id="guide-toggle" aria-pressed="true">ガイド</button>
+            <div class="control-group" role="group" aria-label="枠の編集" id="editor-controls">
+                <button id="btn-undo" class="icon-btn" title="元に戻す (Ctrl+Z)" aria-label="元に戻す" disabled>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7v6h6"></path><path d="M21 17a9 9 0 00-9-9 9 9 0 00-6 2.3L3 13"></path></svg>
+                </button>
+                <button id="btn-redo" class="icon-btn" title="やり直し (Ctrl+Y)" aria-label="やり直す" disabled>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 7v6h-6"></path><path d="M3 17a9 9 0 019-9 9 9 0 016 2.3l3 2.7"></path></svg>
+                </button>
+            </div>
             <button id="btn-preview" class="primary-btn" disabled>出力確認</button>
         </div>
     <button id="btn-pin" class="pin-btn active" title="メニューバーの固定切替" aria-label="メニューバーの固定切替" aria-pressed="true">
@@ -450,18 +504,6 @@
             <path d="M5 17h14l-1.5-6H19V4H5v7h1.5L5 17z"></path>
         </svg>
     </button>
-        <div class="toolbar-section" role="group" aria-label="枠の編集" id="editor-controls">
-            <div class="control-group">
-                <button id="btn-undo" class="icon-btn" title="元に戻す (Ctrl+Z)" aria-label="元に戻す" disabled>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7v6h6"></path><path d="M21 17a9 9 0 00-9-9 9 9 0 00-6 2.3L3 13"></path></svg>
-                </button>
-                <button id="btn-redo" class="icon-btn" title="やり直し (Ctrl+Y)" aria-label="やり直す" disabled>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 7v6h-6"></path><path d="M3 17a9 9 0 019-9 9 9 0 016 2.3l3 2.7"></path></svg>
-                </button>
-            </div>
-
-
-        </div>
     </div>
     <div hidden>
         <label>レイアウト:
@@ -481,12 +523,12 @@
     <button id="crop-guide-next"></button>
 </div>
 
-<div id="zoom-menu">
-    <div data-val="1.0">100%</div>
-    <div data-val="1.5">150%</div>
-    <div data-val="2.0">200%</div>
-    <div data-val="2.5">250%</div>
-    <div data-val="3.0">300%</div>
+<div id="zoom-menu" role="group" aria-label="表示倍率" hidden>
+    <button data-val="1.0">100%</button>
+    <button data-val="1.5">150%</button>
+    <button data-val="2.0">200%</button>
+    <button data-val="2.5">250%</button>
+    <button data-val="3.0">300%</button>
 </div>
 
 <!-- 恐竜ローディングモーダル -->
@@ -555,6 +597,7 @@
     <aside id="roster-panel" aria-labelledby="roster-panel-title" hidden>
         <div class="roster-panel-header">
             <h2 id="roster-panel-title">名簿</h2>
+            <button id="roster-expand" aria-controls="roster-nav" aria-expanded="false" hidden>一覧を広げる</button>
             <button id="roster-panel-close">閉じる</button>
         </div>
         <p id="roster-panel-warning" role="status" hidden></p>
@@ -572,25 +615,6 @@
     </aside>
     <aside id="range-inspector" aria-label="範囲編集の設定">
         <div id="range-actions">
-            <label>元の用紙サイズ:
-                <select id="source-paper-select" title="元ページ全体を選んだ用紙サイズとして扱います。PDFに記録されたサイズも選べます。">
-                    <option value="a4_portrait" selected>A4縦（210 × 297 mm）</option>
-                    <option value="a3_landscape">A3横（420 × 297 mm）</option>
-                    <option value="b4_landscape">B4横（364 × 257 mm）</option>
-                    <option value="pdf">PDFに記録されたサイズ</option>
-                </select>
-            </label>
-            <label>原稿の種類:
-                    <select id="page-sides-select">
-                        <option value="simplex" selected>片面1ページ</option>
-                        <option value="duplex">両面</option>
-                    </select>
-            </label>
-            <section class="copy-card" aria-labelledby="copy-heading">
-                <h3 id="copy-heading">他のページに枠をコピー</h3>
-                <button id="btn-copy-empty" disabled>未設定ページにコピー</button>
-                <button id="btn-copy-all" class="primary-btn" disabled>全ページに枠コピー</button>
-            </section>
             <details id="crop-fields" open>
                 <summary>切り取り範囲（mm）</summary>
                 <label class="frame-scope">枠の反映先
@@ -605,6 +629,27 @@
                     <button id="crop-remove" type="button">枠を削除</button>
                 </div>
             </details>
+            <section class="copy-card" aria-labelledby="copy-heading">
+                <h3 id="copy-heading" tabindex="-1">他のページに枠をコピー</h3>
+                <button id="btn-copy-empty" disabled>未設定ページにコピー</button>
+                <button id="btn-copy-all" disabled>全ページに枠コピー</button>
+            </section>
+            <div class="source-settings" role="group" aria-label="原稿の設定">
+                <label>元の用紙サイズ:
+                    <select id="source-paper-select" title="元ページ全体を選んだ用紙サイズとして扱います。PDFに記録されたサイズも選べます。">
+                        <option value="a4_portrait" selected>A4縦（210 × 297 mm）</option>
+                        <option value="a3_landscape">A3横（420 × 297 mm）</option>
+                        <option value="b4_landscape">B4横（364 × 257 mm）</option>
+                        <option value="pdf">PDFに記録されたサイズ</option>
+                    </select>
+                </label>
+                <label>原稿の種類:
+                    <select id="page-sides-select">
+                        <option value="simplex" selected>片面1ページ</option>
+                        <option value="duplex">両面</option>
+                    </select>
+                </label>
+            </div>
         </div>
     </aside>
     <div id="work-content">
@@ -614,10 +659,6 @@
     <span id="editor-face" aria-hidden="true" hidden></span>
     <div id="crop-overlay">
         <span id="crop-dimensions" hidden></span>
-        <!-- 枠近傍のアクションボタン -->
-        <div id="box-actions">
-            <button id="btn-box-copy-all">全ページに枠コピー</button>
-        </div>
         <span class="resize-handle" data-resize="nw" aria-hidden="true"></span>
         <span class="resize-handle" data-resize="n" aria-hidden="true"></span>
         <span class="resize-handle" data-resize="ne" aria-hidden="true"></span>
@@ -640,7 +681,7 @@
             <div class="control-group">
                 <span>表示倍率:</span>
                 <button id="btn-zoom-out" aria-label="縮小" disabled>-</button>
-                <button id="btn-zoom-reset" title="倍率を選択" disabled>100%</button>
+                <button id="btn-zoom-reset" aria-controls="zoom-menu" aria-expanded="false" title="倍率を選択" disabled>100%</button>
                 <button id="btn-zoom-in" aria-label="拡大" disabled>+</button>
                 <button id="btn-fit-width" aria-pressed="false" disabled>幅に合わせる</button>
             </div>
@@ -704,12 +745,12 @@
         <nav class="output-tabs" id="preview-navigation" aria-label="作業" hidden>
             <button id="preview-to-editor">範囲編集</button>
             <button id="preview-to-pages">ページ・名簿</button>
-            <button id="preview-current-tab" aria-current="page">出力確認</button>
+            <h2 id="preview-current-tab" aria-current="page">出力確認</h2>
         </nav>
         <h2 id="preview-title">出力確認</h2>
         <div class="control-group">
-            <label>表示
-                <select id="preview-display" aria-label="プレビューの表示">
+            <label>プレビュー表示
+                <select id="preview-display">
                     <option value="auto">自動</option>
                     <option value="single">1ページ</option>
                     <option value="pair">2ページ横並び</option>
@@ -728,8 +769,8 @@
                 <button id="btn-scope-current" class="toggle-btn" aria-pressed="false" disabled>このページ</button>
             </div>
         </div>
-        <label>保存名: <input type="text" id="prefix-input" value="crop" style="width: 100px;"></label>
-        <label>レイアウト:
+        <label>ファイル名の先頭 <input type="text" id="prefix-input" value="crop" placeholder="crop" style="width: 110px;"></label>
+        <label>出力レイアウト
             <select id="preview-layout-select">
                 <option value="single">1枠1枚</option>
                 <option value="tile_a4">A4タイル・縦</option>
@@ -749,7 +790,7 @@
             <button id="preview-fix-missing" hidden></button>
             <span id="preview-return" role="status" hidden></span>
             <span id="output-warning" role="status"></span>
-            <output id="preview-filenames"></output>
+            <output id="preview-filenames" aria-label="保存ファイル名"></output>
         </div>
         <span id="preview-jpg-unavailable" hidden>このブラウザーはJPGのフォルダー保存に対応していません。PDFで保存できます。</span>
     </div>
@@ -776,8 +817,8 @@
         <div class="control-group">
             <label id="preview-source-choice" hidden>元ページ <select id="preview-source-select"></select></label>
             <button id="preview-edit-source" hidden>元ページを編集</button>
-            <button id="preview-save-pdf" class="primary-btn">PDF保存</button>
-            <button id="preview-save-jpg" class="export-btn">JPG保存</button>
+            <button id="preview-save-pdf" class="primary-btn" aria-describedby="preview-summary preview-unframed output-warning">PDF保存</button>
+            <button id="preview-save-jpg" class="export-btn" aria-describedby="preview-summary preview-unframed output-warning">JPG保存</button>
         </div>
     </div>
 </dialog>
@@ -823,7 +864,7 @@
     const ctx = canvas.getContext('2d');
     const workspace = document.getElementById('workspace');
     const cropOverlay = document.getElementById('crop-overlay');
-    const boxActions = document.getElementById('box-actions');
+
     const fileInput = document.getElementById('file-input');
     const pageTotal = document.getElementById('page-total');
     const pageInput = document.getElementById('page-input');
@@ -862,17 +903,8 @@
 
     document.getElementById('btn-copy-empty').addEventListener('click', () => copyBoxToPages(true));
     document.getElementById('btn-copy-all').addEventListener('click', copyBoxToAll);
-    document.getElementById('page-sides-select').addEventListener('change', () => { updateCopyButtonLabels(); syncFrameScope(); });
+    document.getElementById('page-sides-select').addEventListener('change', syncFrameScope);
 
-    // 枠近傍のコピーボタンイベント
-    document.getElementById('btn-box-copy-all').addEventListener('click', (e) => {
-        e.stopPropagation();
-        copyBoxToAll();
-    });
-    // mousedownが伝播して新規枠描画になるのを防ぐ
-    boxActions.addEventListener('mousedown', (e) => e.stopPropagation());
-
-    
     // --- 履歴 (Undo/Redo) 管理 ---
     function cloneBoxes(boxes) {
         return boxes.map(box => box ? { ...box } : null);
@@ -921,6 +953,7 @@
         state.isPinned = !state.isPinned;
         updatePinStyle();
         document.body.style.setProperty('--roster-top', (state.isPinned ? toolbar.offsetHeight + 20 : 10) + 'px');
+        measurePaperViewport();
     });
 
     function updatePinStyle() {
@@ -929,7 +962,7 @@
             btnPin.classList.add('active');
             btnPin.setAttribute('aria-pressed', 'true');
             toolbarSpacer.style.display = 'block';
-            toolbarSpacer.style.height = (toolbar.offsetHeight + 15) + 'px';
+            toolbarSpacer.style.height = (toolbar.offsetHeight + 10) + 'px';
         } else {
             toolbar.classList.remove('pinned');
             btnPin.classList.remove('active');
@@ -942,7 +975,7 @@
     updatePinStyle();
     new ResizeObserver(() => {
         document.body.style.setProperty('--roster-top', (state.isPinned ? toolbar.offsetHeight + 20 : 10) + 'px');
-        if (state.isPinned) toolbarSpacer.style.height = (toolbar.offsetHeight + 15) + 'px';
+        if (state.isPinned) toolbarSpacer.style.height = (toolbar.offsetHeight + 10) + 'px';
     }).observe(toolbar);
 
     // 出力範囲トグルボタンイベント
@@ -956,32 +989,47 @@
     btnScopeAll.addEventListener('click', () => { setExportScope('all'); syncPageTools(); });
     btnScopeCurrent.addEventListener('click', () => { setExportScope('current'); syncPageTools(); });
 
-    // --- ズーム右クリックメニュー ---
+    // Zoom presets retain both click and context-menu access.
+    function closeZoomMenu(restoreFocus = false) {
+        if (zoomMenu.hidden) return;
+        zoomMenu.hidden = true;
+        btnZoomReset.setAttribute('aria-expanded', 'false');
+        if (restoreFocus) btnZoomReset.focus({preventScroll:true});
+    }
     function openZoomMenu(e) {
         e.preventDefault();
         if (btnZoomReset.disabled) return;
+        if (!zoomMenu.hidden) return closeZoomMenu(true);
         const rect = btnZoomReset.getBoundingClientRect();
-        zoomMenu.style.left = rect.left + 'px';
-        zoomMenu.style.display = 'block';
-        const top = rect.bottom + zoomMenu.offsetHeight + 5 <= window.innerHeight
-            ? rect.bottom + 5 : Math.max(0, rect.top - zoomMenu.offsetHeight - 5);
-        zoomMenu.style.top = (top + window.scrollY) + 'px';
+        zoomMenu.hidden = false;
+        btnZoomReset.setAttribute('aria-expanded', 'true');
+        zoomMenu.style.left = Math.max(4, Math.min(rect.left, innerWidth - zoomMenu.offsetWidth - 4)) + 'px';
+        const top = rect.bottom + zoomMenu.offsetHeight + 5 <= innerHeight
+            ? rect.bottom + 5 : Math.max(4, rect.top - zoomMenu.offsetHeight - 5);
+        zoomMenu.style.top = top + 'px';
+        zoomMenu.querySelector('button').focus({preventScroll:true});
     }
     btnZoomReset.addEventListener('contextmenu', openZoomMenu);
     btnZoomReset.addEventListener('click', openZoomMenu);
-
-    zoomMenu.addEventListener('click', (e) => {
+    zoomMenu.addEventListener('click', e => {
         if (e.target.dataset.val) {
             changeZoom(parseFloat(e.target.dataset.val));
-            zoomMenu.style.display = 'none';
+            closeZoomMenu(true);
         }
     });
-
-    window.addEventListener('click', (e) => {
-        if (e.target !== btnZoomReset && e.target !== zoomMenu) {
-            zoomMenu.style.display = 'none';
-        }
+    zoomMenu.addEventListener('keydown', e => {
+        if (!['Escape','ArrowUp','ArrowDown'].includes(e.key)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.key === 'Escape') return closeZoomMenu(true);
+        const next = e.key === 'ArrowUp' ? e.target.previousElementSibling : e.target.nextElementSibling;
+        next?.focus();
     });
+    for (const event of ['click','focusin']) window.addEventListener(event, e => {
+        if (e.target !== btnZoomReset && !zoomMenu.contains(e.target)) closeZoomMenu();
+    });
+    window.addEventListener('resize', () => closeZoomMenu(zoomMenu.contains(document.activeElement)));
+    window.addEventListener('scroll', () => closeZoomMenu(zoomMenu.contains(document.activeElement)));
 
     // ワークスペース上の標準右クリックメニューを抑止
     workspace.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -1031,6 +1079,7 @@
     workspaceLayout.onchange = () => {
         workArea.dataset.layout = workspaceLayout.value;
         localStorage.setItem('pdfcrop-layout', workspaceLayout.value);
+        measurePaperViewport();
     };
     new ResizeObserver(() => {
         workArea.style.setProperty('--toolbar-height', `${Math.ceil(toolbar.getBoundingClientRect().height) + 14}px`);
@@ -1042,11 +1091,17 @@
     const paperControls = document.getElementById('paper-controls');
     const measurePaperViewport = () => {
         if (paperScroll.hidden || !state.pdfDoc) return;
-        workArea.style.setProperty('--paper-top', `${Math.ceil(paperScroll.getBoundingClientRect().top + window.scrollY)}px`);
-        workArea.style.setProperty('--paper-controls-height', `${Math.ceil(paperControls.getBoundingClientRect().height)}px`);
+        const top = Math.ceil(paperScroll.getBoundingClientRect().top + window.scrollY);
+        const controls = Math.ceil(paperControls.getBoundingClientRect().height);
+        workArea.style.setProperty('--paper-top', top + 'px');
+        workArea.style.setProperty('--paper-controls-height', controls + 'px');
+        // Test against the CSS cap, not the current dock height: reflow must not oscillate.
+        const stacked = getComputedStyle(workArea).getPropertyValue('--paper-dock');
+        const room = innerHeight - top - controls - 32 - Math.min(innerHeight * .34, 285);
+        workArea.classList.toggle('flow-dock', Boolean(stacked) && room < 130);
     };
     const paperLayoutObserver = new ResizeObserver(measurePaperViewport);
-    for (const element of [toolbar, document.getElementById('crop-guide'), paperControls]) {
+    for (const element of [toolbar, document.getElementById('crop-guide'), document.getElementById('roster-panel'), paperControls]) {
         paperLayoutObserver.observe(element);
     }
     window.addEventListener('resize', measurePaperViewport);
@@ -1171,7 +1226,14 @@
         const side = state.pdfDoc && getSourcePageInfo(state.pdfDoc, state.pageNum).localPageNum % 2 === 0 ? '裏面' : '表面';
         const label = duplex ? `${side}に枠コピー` : '全ページに枠コピー';
         document.getElementById('btn-copy-all').textContent = label;
-        document.getElementById('btn-box-copy-all').textContent = label;
+        const safe = document.getElementById('btn-copy-empty');
+        const ready = Boolean(state.pdfDoc && hasCropFrame(state.cropBoxes[state.pageNum - 1]));
+        const plan = ready && state.pdfDoc.pageInfo ? planFrameCopy(true) : null;
+        const filled = plan && !plan.added.length && !plan.skipped.length;
+        safe.disabled = !ready || filled;
+        safe.textContent = filled ? (duplex ? '未設定の' + side + 'なし' : '未設定ページなし') : '未設定ページにコピー';
+        document.getElementById('btn-copy-all').disabled = !ready;
+        document.getElementById('copy-heading').textContent = duplex ? '枠をコピー（' + side + 'のみ）' : '他のページに枠をコピー';
     }
 
     function syncFrameScope() {
@@ -1190,19 +1252,20 @@
         document.getElementById('work-area').hidden = !hasDoc;
         syncSourceFileControl();
         syncFrameScope();
-        updateCopyButtonLabels();
+        const lastControl = document.activeElement;
         document.getElementById('btn-first').disabled = !hasDoc || state.pageNum <= 1;
         document.getElementById('btn-prev').disabled = !hasDoc || state.pageNum <= 1;
         document.getElementById('btn-next').disabled = !hasDoc || state.pageNum >= state.numPages;
         pageInput.disabled = !hasDoc;
+        if (lastControl?.disabled && ['btn-first','btn-prev','btn-next'].includes(lastControl.id)) {
+            pageInput.focus({preventScroll:true});
+        }
         
         document.getElementById('btn-zoom-out').disabled = !hasDoc;
         btnZoomReset.disabled = !hasDoc;
         fitWidthButton.disabled = !hasDoc;
         document.getElementById('btn-zoom-in').disabled = !hasDoc;
 
-        document.getElementById('btn-copy-empty').disabled = !hasDoc;
-        document.getElementById('btn-copy-all').disabled = !hasDoc;
         document.getElementById('btn-preview').disabled = !hasDoc;
         btnScopeAll.disabled = !hasDoc;
         btnScopeCurrent.disabled = !hasDoc;
@@ -1351,7 +1414,7 @@
 
     // キーボードショートカット & 微調整
     window.addEventListener('keydown', (e) => {
-        if (document.querySelector('dialog[open]') || loading.style.display === 'flex' || e.target.closest?.('#roster-panel')) return;
+        if (document.querySelector('dialog[open]') || loading.style.display === 'flex' || e.target.closest?.('#roster-panel, #zoom-menu')) return;
         // Ctrl/Cmd + O (ファイルを開く)
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') {
             e.preventDefault();
@@ -1474,17 +1537,6 @@
             cropOverlay.style.width = box.w * state.pageScale + 'px';
             cropOverlay.style.height = box.h * state.pageScale + 'px';
             cropOverlay.style.display = 'block';
-
-            // 枠が下部に行き過ぎた場合、ボタンの位置を枠の内側左下に避譲
-            if (canvas.height - (box.y + box.h) * state.pageScale < 30) {
-                boxActions.style.top = 'auto';
-                boxActions.style.bottom = '4px';
-                boxActions.style.left = '4px';
-            } else {
-                boxActions.style.top = 'calc(100% + 4px)';
-                boxActions.style.bottom = 'auto';
-                boxActions.style.left = '0px';
-            }
         } else {
             cropOverlay.style.display = 'none';
         }
@@ -1510,8 +1562,8 @@
     }
 
 </script>
-<script src="documents.js?v=20261213-2"></script>
-<script src="pages.js?v=20261213-2"></script>
-<script src="preview.js?v=20261213-3"></script>
+<script src="documents.js?v=20261213-4"></script>
+<script src="pages.js?v=20261213-5"></script>
+<script src="preview.js?v=20261213-5"></script>
 </body>
 </html>

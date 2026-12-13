@@ -97,6 +97,7 @@ function buildOutputOverview(plan) {
         button.onclick = () => {
             setOutputOverview(false);
             void showOutputPreviewPage(index, index === outputPreview.pageIndex ? sourceFrame?.pageNum : undefined);
+            outputPreview.stage.focus({preventScroll:true});
         };
         previewOverview.append(button);
         overviewObserver.observe(button);
@@ -187,6 +188,7 @@ function editPreviewSource(pageNum) {
     // including for same-named PDFs and when an earlier page is excluded.
     outputPreview.returnTarget = {pdfDoc:state.pdfDoc, pageNum, display:previewDisplay.value};
     state.pageNum = pageNum;
+    outputPreview.closeFocus = pageInput;
     outputPreview.dialog.close();
     setPageView(false);
     void renderAndUI();
@@ -258,8 +260,13 @@ function clearOutputPreviewCache() {
 
 function updateOutputPreviewControls() {
     const p=outputPreview, plan=p.plan;
+    const lastControl = document.activeElement;
     document.getElementById('preview-prev').disabled=!plan || p.pageIndex===0;
     document.getElementById('preview-next').disabled=!plan || p.pageIndex>=plan.pageCount-1;
+    if (plan && lastControl?.disabled && ['preview-prev','preview-next'].includes(lastControl.id)) {
+        const other = lastControl.id === 'preview-next' ? 'preview-prev' : 'preview-next';
+        document.getElementById(other).focus({preventScroll:true});
+    }
     document.getElementById('preview-pagination').textContent=plan ? `${p.pageIndex+1} / ${plan.pageCount}` : '0 / 0';
     document.getElementById('preview-save-pdf').disabled=!plan || p.error || Boolean(plan?.rosterWarning);
     document.getElementById('preview-filenames').textContent =
@@ -281,6 +288,7 @@ async function openOutputPreview(workspaceView = false) {
     nav.hidden = !workspaceView;
     document.getElementById('preview-title').hidden = workspaceView;
     p.dialog.setAttribute('aria-labelledby', workspaceView ? 'preview-current-tab' : 'preview-title');
+    p.closeFocus = document.activeElement.id === 'crop-guide-next' ? document.activeElement : document.getElementById('btn-preview');
     p.dialog.showModal();
     return refreshOutputPreview();
 }
@@ -533,6 +541,7 @@ async function showOutputPreviewPage(index, selectedPage, scrollTop) {
 document.getElementById('btn-preview').addEventListener('click',()=>{ void openOutputPreview(true); });
 for (const [id, list] of [['preview-to-editor', false], ['preview-to-pages', true]]) {
     document.getElementById(id).onclick = () => {
+        outputPreview.closeFocus = document.getElementById(list ? 'view-pages' : 'view-editor');
         outputPreview.dialog.close();
         setPageView(list);
         if (!list) void renderAndUI();
@@ -571,7 +580,10 @@ outputPreview.dialog.addEventListener('close',()=>{
     buildOutputOverview(null);
     setOutputOverview(false);
     outputPreview.plan=null; outputPreview.canvas.width=0; outputPreview.canvas.height=0;
-    document.getElementById('btn-preview').focus();
+    const target = outputPreview.closeFocus;
+    outputPreview.closeFocus = null;
+    const fallback = document.getElementById('btn-preview');
+    (target?.getClientRects().length ? target : fallback).focus({preventScroll:true});
 });
 for (const [id,save] of [['preview-save-pdf',exportPDF],['preview-save-jpg',exportJPGs]]) {
     document.getElementById(id).addEventListener('click',()=>{
@@ -579,6 +591,11 @@ for (const [id,save] of [['preview-save-pdf',exportPDF],['preview-save-jpg',expo
         if (!plan || outputPreview.error || plan.rosterWarning) return;
         if (plan.unframed && !window.confirm(`枠未設定の${plan.unframed}ページを除いて保存しますか？`)) return;
         outputPreview.dialog.close();
-        void save(plan);
+        void save(plan).finally(() => {
+            if (state.pdfDoc === plan.pdfDoc && !document.querySelector('dialog[open]') &&
+                    document.activeElement === document.body && loading.style.display !== 'flex') {
+                document.getElementById('btn-preview').focus({preventScroll:true});
+            }
+        });
     });
 }

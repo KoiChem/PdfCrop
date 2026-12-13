@@ -4,11 +4,13 @@ const pageGrid = pageTool('page-grid');
 const rosterDialog = pageTool('roster-dialog');
 const rosterPaste = pageTool('roster-paste');
 const rosterVisibility = {editor: false, list: false};
+const rosterDrawer = {editor: false, list: false};
 const narrowRoster = matchMedia('(max-width: 760px)');
 let rosterRows;
 let rosterRowsMapping;
 let rosterMappingNeedsReview = false;
 let rosterCurrentRow;
+let rosterExpanded = false;
 let listScroll = 0;
 let viewRevision = 0;
 
@@ -38,8 +40,12 @@ function rosterView() {
     return pageList.hidden ? 'editor' : 'list';
 }
 
+function activeRosterVisibility() {
+    return narrowRoster.matches ? rosterDrawer : rosterVisibility;
+}
+
 function setRosterVisibility(visible) {
-    rosterVisibility[rosterView()] = visible;
+    activeRosterVisibility()[rosterView()] = visible;
     syncRosterPanel();
 }
 
@@ -58,11 +64,15 @@ function syncRosterPanel() {
     const panel = pageTool('roster-panel');
     const toggle = pageTool('roster-visibility');
     const nav = pageTool('roster-nav');
-    const visible = Boolean(roster?.length && rosterVisibility[rosterView()]);
+    const visible = Boolean(roster?.length && activeRosterVisibility()[rosterView()]);
     toggle.hidden = !roster?.length;
     toggle.setAttribute('aria-pressed', String(visible));
     toggle.classList.toggle('active', visible);
-    const opening = panel.hidden && visible;
+    const expand = pageTool('roster-expand');
+    const stacked = visible && pageList.hidden && !narrowRoster.matches &&
+        Boolean(getComputedStyle(workArea).getPropertyValue('--paper-dock'));
+    const opening = (panel.hidden && visible) || panel.classList.contains('stacked') !== stacked;
+    panel.classList.toggle('stacked', stacked);
     panel.hidden = !visible;
     pageTool('work-area').classList.toggle('with-roster', visible);
     const mapping = currentRosterMapping();
@@ -89,7 +99,7 @@ function syncRosterPanel() {
             button.onclick = () => {
                 if (rosterPrintWarning(currentRosterMapping()) || loading.style.display === 'flex') return;
                 const card = pageList.hidden ? null : pageGrid.querySelector(`[data-page="${pageNum}"]`);
-                if (narrowRoster.matches) rosterVisibility[rosterView()] = false;
+                if (narrowRoster.matches) rosterDrawer[rosterView()] = false;
                 state.pageNum = pageNum;
                 void renderAndUI();
                 if (card) {
@@ -148,6 +158,18 @@ function syncRosterPanel() {
         if (row === current) button.setAttribute('aria-current', 'page');
         else button.removeAttribute('aria-current');
     }
+    // Compact only after filtering. Counts and search always refer to the entire roster.
+    const matches = stacked ? [...nav.children].filter(row => !row.hidden) : [];
+    expand.hidden = matches.length <= 4;
+    expand.setAttribute('aria-expanded', String(rosterExpanded));
+    expand.textContent = rosterExpanded ? '一覧を縮める' : '一覧を広げる';
+    if (!expand.hidden && !rosterExpanded) {
+        const index = Math.max(0, matches.indexOf(current));
+        const person = mapping.personByPage[Number(matches[index].dataset.page) - 1];
+        const pairStart = matches.findIndex(row => mapping.personByPage[Number(row.dataset.page) - 1] === person);
+        const first = Math.min(pairStart, matches.length - 4);
+        matches.forEach((row, i) => { row.hidden = i < first || i >= first + 4; });
+    }
     const count = pageTool('roster-review-count');
     count.hidden = !reviewing || Boolean(warning);
     if (!count.hidden) {
@@ -165,9 +187,28 @@ function syncRosterPanel() {
     rosterCurrentRow = current;
 }
 
+pageTool('roster-expand').onclick = () => {
+    rosterExpanded = !rosterExpanded;
+    rosterCurrentRow = null;
+    syncRosterPanel();
+};
+window.addEventListener('resize', () => {
+    if (!pageTool('roster-panel').hidden) syncRosterPanel();
+});
+pageTool('workspace-layout').addEventListener('change', syncRosterPanel);
 pageTool('roster-search').oninput = syncRosterPanel;
 pageTool('roster-filter').onchange = syncRosterPanel;
-pageTool('roster-visibility').onclick = () => setRosterVisibility(!rosterVisibility[rosterView()]);
+// A roster beside the paper should not turn into an open drawer over it on resize.
+narrowRoster.addEventListener('change', event => {
+    const hadFocus = pageTool('roster-panel').contains(document.activeElement);
+    if (event.matches) rosterDrawer.editor = rosterDrawer.list = false;
+    syncRosterPanel();
+    if (hadFocus && pageTool('roster-panel').hidden) pageTool('roster-visibility').focus({preventScroll:true});
+});
+pageTool('roster-visibility').onclick = () => {
+    setRosterVisibility(!activeRosterVisibility()[rosterView()]);
+    if (narrowRoster.matches && !pageTool('roster-panel').hidden) pageTool('roster-search').focus();
+};
 pageTool('roster-panel-close').onclick = () => {
     setRosterVisibility(false);
     pageTool('roster-visibility').focus({preventScroll: true});
@@ -363,6 +404,8 @@ function resetPageTools() {
     if (rosterDialog.open) rosterDialog.close();
     pageGrid.replaceChildren();
     rosterVisibility.editor = rosterVisibility.list = false;
+    rosterDrawer.editor = rosterDrawer.list = false;
+    rosterExpanded = false;
     setPageView(false);
     listScroll = 0;
 }
@@ -389,6 +432,7 @@ function syncCropGuide(selectedFrames) {
     if (guide.hidden) return;
     const missing = getTargetPageNumbers().filter(page => !hasCropFrame(state.cropBoxes[page - 1]));
     const current = state.exportScope === 'current';
+    guide.toggleAttribute('data-warning', missing.length > 0 && state.cropBoxes.some(Boolean));
     if (!state.cropBoxes.some(Boolean)) {
         text.textContent = '原稿をドラッグして、切り取る範囲を囲みます。';
         next.hidden = true;
@@ -402,6 +446,7 @@ function syncCropGuide(selectedFrames) {
         state.pageNum = missing.find(page => page > state.pageNum) ?? missing[0];
         setPageView(false);
         void renderAndUI();
+        pageInput.focus({preventScroll:true});
     } : () => pageTool('btn-preview').click();
 }
 
@@ -412,6 +457,7 @@ pageTool('guide-toggle').onclick = () => {
 };
 
 function syncPageTools() {
+    updateCopyButtonLabels();
     syncRosterPanel();
     pageTool('view-pages').disabled = !state.pdfDoc;
     const tile = pageTool('layout-select').value !== 'single';
@@ -582,7 +628,7 @@ pageTool('roster-apply').onclick = () => {
     if (!state.roster.length && !narrowRoster.matches) rosterVisibility.editor = true;
     state.roster = rosterDraft;
     rosterMappingNeedsReview = false;
-    rosterVisibility[rosterView()] = true;
+    activeRosterVisibility()[rosterView()] = true;
     rosterDialog.close();
     syncPageTools();
 };

@@ -46,7 +46,8 @@ async () => {
     el('copy-cancel').click();
     await wait(() => !dialog.open && document.activeElement === el('btn-copy-all'));
     check(snapshot() === before && !result.open, 'cancel changed data');
-    await start('btn-box-copy-all');
+    check(!el('btn-box-copy-all'), 'overwrite is available only in the inspector');
+    await start('btn-copy-all');
     dialog.querySelector('[data-page="3"]').click();
     await wait(() => state.pageNum === 3);
     check(snapshot() === before && !result.open, 'inspect must not apply');
