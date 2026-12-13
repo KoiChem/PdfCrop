@@ -96,8 +96,9 @@ function syncRosterPanel() {
             const reason = document.createElement('span');
             reason.className = 'review-reason';
             button.append(reason);
-            button.onclick = () => {
+            button.onclick = event => {
                 if (rosterPrintWarning(currentRosterMapping()) || loading.style.display === 'flex') return;
+                if (!pageList.hidden && handleRepeatedClick(event, pageNum)) return;
                 const card = pageList.hidden ? null : pageGrid.querySelector(`[data-page="${pageNum}"]`);
                 if (narrowRoster.matches) rosterDrawer[rosterView()] = false;
                 state.pageNum = pageNum;
@@ -112,7 +113,7 @@ function syncRosterPanel() {
             const label = document.createElement('label');
             const checkbox = document.createElement('input');
             checkbox.type = 'checkbox';
-            checkbox.setAttribute('aria-label', `${number}　${name}を一括出力`);
+            checkbox.setAttribute('aria-label', `${number}　${name}${side}を一括出力`);
             checkbox.onchange = () => setPageIncluded(pageNum, checkbox.checked);
             label.append(checkbox, '出力');
             row.append(button, label);
@@ -178,14 +179,31 @@ function syncRosterPanel() {
             (frontOnly ? ' · 全体で裏面なし ' + frontOnly + '人' : '');
     }
     if (visible && previousFocus?.closest('.roster-row')?.hidden) pageTool('roster-filter').focus({preventScroll:true});
-    if (visible && current && !current.hidden && (opening || current !== rosterCurrentRow)) {
+    const underPointer = !pageList.hidden && current?.matches(':hover');
+    if (visible && current && !current.hidden && (opening || (current !== rosterCurrentRow && !underPointer))) {
         const row = current.getBoundingClientRect();
         const bounds = nav.getBoundingClientRect();
         if (row.top < bounds.top) nav.scrollTop += row.top - bounds.top;
         else if (row.bottom > bounds.bottom) nav.scrollTop += row.bottom - bounds.bottom;
     }
     rosterCurrentRow = current;
+    alignListRoster();
 }
+
+// Keep the roster at its starting height when scrollIntoView moves the page grid.
+// The guide and (when unpinned) toolbar otherwise scroll away on the first click.
+function alignListRoster() {
+    const panel = pageTool('roster-panel');
+    if (pageList.hidden || panel.hidden || narrowRoster.matches) {
+        panel.style.removeProperty('--roster-top');
+        return;
+    }
+    const top = Math.ceil(workArea.getBoundingClientRect().top + window.scrollY);
+    panel.style.setProperty('--roster-top', Math.min(top, Math.max(10, innerHeight - 250)) + 'px');
+}
+const listRosterObserver = new ResizeObserver(alignListRoster);
+listRosterObserver.observe(toolbar);
+listRosterObserver.observe(pageTool('crop-guide'));
 
 pageTool('roster-expand').onclick = () => {
     rosterExpanded = !rosterExpanded;
@@ -346,21 +364,59 @@ function setPageIncluded(pageNum, included) {
     syncPageTools();
 }
 
+// Use the browser's click count, not a timer. Scrolling or a filter can put a
+// different button under the pointer between clicks, even for a native dblclick.
+let firstPageButton;
+workArea.addEventListener('click', event => {
+    if (event.detail !== 2) firstPageButton = null;
+    else if (firstPageButton && !firstPageButton.contains(event.target)) {
+        // The second click may now land on a checkbox or Edit rather than a page button.
+        firstPageButton = null;
+        event.preventDefault();
+        event.stopPropagation();
+    }
+}, true);
+
+function handleRepeatedClick(event, pageNum) {
+    const plainClick = event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey &&
+        event.pointerType !== 'touch' && !event.sourceCapabilities?.firesTouchEvents;
+    if (event.detail <= 1) {
+        if (event.detail === 1 && plainClick) firstPageButton = event.currentTarget;
+        return false;
+    }
+    if (event.detail === 2 && plainClick && firstPageButton === event.currentTarget && state.pageNum === pageNum) {
+        setPageIncluded(pageNum, state.excludedPages.has(pageNum));
+    }
+    firstPageButton = null;
+    return true;
+}
+
 function buildPageCards() {
     for (let pageNum = 1; pageNum <= state.numPages; pageNum++) {
         const source = getSourcePageInfo(state.pdfDoc, pageNum);
         const card = document.createElement('article');
         card.className = 'page-card';
         card.dataset.page = pageNum;
-        card.innerHTML = '<div class="page-card-header"><strong class="page-title"></strong><label><input type="checkbox">出力</label></div><span class="page-source" hidden></span><button type="button"><span class="page-thumb"><canvas aria-hidden="true"></canvas><span class="face-mark" aria-hidden="true" hidden></span><i hidden></i></span><span class="thumbnail-status"></span></button><span class="page-roster"></span><span class="page-frame"></span>';
+        card.innerHTML = `<div class="page-card-header"><strong class="page-title"></strong><label><input type="checkbox">出力</label></div>
+            <span class="page-source" hidden></span>
+            <button type="button" class="page-select"><span class="page-thumb"><canvas aria-hidden="true"></canvas><span class="face-mark" aria-hidden="true" hidden></span><i hidden></i></span><span class="thumbnail-status"></span><span class="page-roster"></span></button>
+            <div class="page-card-actions"><span class="page-frame"></span><button type="button" class="page-edit">編集</button></div>`;
         card.querySelector('.page-title').textContent = `${pageNum}ページ`;
-        card.querySelector('button').setAttribute('aria-label', `${pageNum}ページを編集`);
+        const select = card.querySelector('.page-select');
+        select.setAttribute('aria-label', `${pageNum}ページを選択`);
+        select.onclick = event => {
+            if (loading.style.display === 'flex' || handleRepeatedClick(event, pageNum)) return;
+            state.pageNum = pageNum;
+            void renderAndUI();
+        };
+        const edit = card.querySelector('.page-edit');
+        edit.setAttribute('aria-label', `${pageNum}ページを編集`);
         if (state.pdfDoc.sources.length > 1) {
             const sourceLabel = card.querySelector('.page-source');
             sourceLabel.textContent = `${source.name} · ${source.localPageNum}ページ`;
             sourceLabel.hidden = false;
         }
-        card.querySelector('button').onclick = () => {
+        edit.onclick = () => {
             state.pageNum = pageNum;
             setPageView(false);
             void renderAndUI();
