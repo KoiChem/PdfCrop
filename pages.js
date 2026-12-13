@@ -348,14 +348,16 @@ function syncCropGuide(selectedFrames) {
     guide.hidden = !state.pdfDoc || !guideVisible;
     toggle.setAttribute('aria-pressed', String(guideVisible));
     if (guide.hidden) return;
-    const missing = getTargetPageNumbers().filter(page => !state.cropBoxes[page - 1]);
+    const missing = getTargetPageNumbers().filter(page => !hasCropFrame(state.cropBoxes[page - 1]));
+    const current = state.exportScope === 'current';
     if (!state.cropBoxes.some(Boolean)) {
         text.textContent = '原稿をドラッグして、切り取る範囲を囲みます。';
         next.hidden = true;
         return;
     }
-    text.textContent = missing.length ? `出力対象のうち枠未設定 ${missing.length}ページ` : `一括出力 ${selectedFrames}枠`;
-    next.hidden = !missing.length && !selectedFrames;
+    text.textContent = current ? `元の${state.pageNum}ページのみ · ${missing.length ? '枠未設定' : '1枠'}` :
+        missing.length ? `出力対象のうち枠未設定 ${missing.length}ページ` : `一括出力 ${selectedFrames}枠`;
+    next.hidden = current ? Boolean(missing.length) : !missing.length && !selectedFrames;
     next.textContent = missing.length ? '未設定ページへ' : '出力確認へ';
     next.onclick = missing.length ? () => {
         state.pageNum = missing.find(page => page > state.pageNum) ?? missing[0];
@@ -377,12 +379,11 @@ function syncPageTools() {
     pageTool('print-roster-control').hidden = !tile || !state.roster?.length;
     const mapping = currentRosterMapping();
     const warning = rosterPrintWarning(mapping);
-    pageTool('output-warning').textContent = tile ? warning : '';
     const selected = state.numPages - (state.excludedPages?.size || 0);
     const selectedFrames = state.cropBoxes.filter((box, i) =>
-        box?.w > 0 && box?.h > 0 && !state.excludedPages?.has(i + 1)).length;
+        hasCropFrame(box) && !state.excludedPages?.has(i + 1)).length;
     pageTool('output-count').textContent = state.pdfDoc
-        ? `選択 ${selected} / ${state.numPages}ページ · 出力 ${selectedFrames}枠` : '';
+        ? `一括出力：選択 ${selected} / ${state.numPages}ページ · ${selectedFrames}枠` : '';
     pageTool('btn-preview').disabled = !state.pdfDoc;
     syncCropGuide(selectedFrames);
     if (pageList.hidden) return;

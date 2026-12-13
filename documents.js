@@ -76,6 +76,8 @@ async function processFiles(fileList) {
         await stopEditorRender();
         const previous=state.pdfDoc;
         state.pdfDoc=batch;state.numPages=batch.numPages;state.pageNum=1;state.pageScale=1;
+        setExportScope('all');
+        outputPreview.returnTarget = null;
         state.cropBoxes=new Array(batch.numPages).fill(null);
         state.individualFrames.clear();
         state.isDrawing=state.isDragging=state.isResizing=state.isNudging=state.isPanning=false;

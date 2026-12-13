@@ -19,20 +19,30 @@ function getA4TileLayout(width, height, orientation = 'portrait', labelHeight = 
     return { pageSize, margin, gap, scale, cellWidth, cellHeight, cols, rows, countPerPage: cols*rows };
 }
 
+function hasCropFrame(box) {
+    return box?.w > 0 && box.h > 0;
+}
+
 function captureOutputSettings() {
     const layout = document.getElementById('layout-select').value;
     const printRoster = layout !== 'single' && state.roster?.length && document.getElementById('print-roster').checked;
     const mapping = printRoster ? currentRosterMapping() : null;
     const rosterWarning = printRoster ? rosterPrintWarning(mapping) : '';
     const targets = getTargetPageNumbers();
+    const missingPages = [];
     const frames = targets.flatMap(pageNum => {
         const b = state.cropBoxes[pageNum-1];
-        if (!b || !(b.w > 0 && b.h > 0)) return [];
+        if (!hasCropFrame(b)) {
+            missingPages.push(pageNum);
+            return [];
+        }
         const person = printRoster && !rosterWarning ? state.roster[mapping.personByPage[pageNum - 1]] : null;
         return [{ pageNum, label:person ? person.join('　') : '', rosterNumber:person?.[0],
             box: { ...b } }];
     });
-    return { pdfDoc:state.pdfDoc, frames, unframed: targets.length - frames.length, sourcePaper:document.getElementById('source-paper-select').value,
+    return { pdfDoc:state.pdfDoc, frames, unframed:missingPages.length, missingPages,
+        sourceExcluded:state.excludedPages?.has(state.pageNum), totalPages:state.numPages,
+        sourcePaper:document.getElementById('source-paper-select').value,
         layout, rosterWarning, rosterWidth:document.getElementById('roster-width').value, scope:state.exportScope,
         sourcePage:state.pageNum, prefix:prefixInput.value || 'crop' };
 }

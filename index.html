@@ -219,10 +219,16 @@
         .preview-header, .preview-controls, .preview-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 16px; }
         .preview-header { justify-content: space-between; border-bottom: 1px solid #ddd; }
         .preview-header h2 { margin: 0; font-size: 17px; }
-        .preview-controls { flex: 0 1 auto; max-height: 42dvh; overflow: auto; }
+        .preview-controls { flex: 0 1 auto; gap: 8px 12px; max-height: 42dvh; overflow: auto; }
         .preview-controls label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-        #preview-summary { margin: 0; color: #374151; }
-        #preview-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 12px; background: #e9edf2; overflow: hidden; }
+        .preview-check { flex: 1 0 100%; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; background: #f0f5fc; padding: 8px 12px; box-sizing: border-box; border-radius: 6px; }
+        #preview-summary { margin: 0; color: #203e69; font-weight: 600; line-height: 1.6; }
+        #preview-unframed, #preview-return { margin: 0; color: #854400; }
+        #preview-fix-missing { color: #234a91; border-color: #aebfd9; background: white; }
+        #output-warning:empty { display: none; }
+        #preview-filenames { overflow-wrap: anywhere; color: #475569; font-size: 12px; }
+        #preview-selection { position: absolute; pointer-events: none; outline: 3px solid #1265c2; box-shadow: inset 0 0 0 1px white; }
+        #preview-stage { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 12px; background: #e9edf2; overflow: hidden; }
         #preview-canvas { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; background: white; box-shadow: 0 2px 12px #0003; }
         #preview-status { min-height: 1.2em; margin: 0; padding: 4px 16px; font-size: 12px; color: #475569; }
         #preview-overview { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); gap: 12px; padding: 16px; background: #e9edf2; align-content: start; }
@@ -281,7 +287,6 @@
         .page-thumb { aspect-ratio: 4 / 5; background: #e9eef5; }
         .page-thumb canvas { position: absolute; inset: 0; object-fit: contain; }
         .page-frame { font-size: 12px; color: #854400; }
-        #preview-summary { flex-basis: 100%; }
         #preview-stage { min-height: 100px; }
         #output-preview-dialog { overflow: auto; }
         #output-warning, #roster-status { color: #854400; }
@@ -666,7 +671,6 @@
             </div>
         </div>
         <label>保存名: <input type="text" id="prefix-input" value="crop" style="width: 100px;"></label>
-        <span id="output-warning" role="status"></span>
         <label>レイアウト:
             <select id="preview-layout-select">
                 <option value="single">1枠1枚</option>
@@ -681,14 +685,20 @@
                 <option value="image">画像幅に合わせる</option>
             </select>
         </label>
-        <p id="preview-summary" aria-live="polite"></p>
-        <p id="preview-unframed" role="status" hidden></p>
-        <output id="preview-filenames"></output>
+        <div class="preview-check">
+            <p id="preview-summary" aria-live="polite"></p>
+            <span id="preview-unframed" role="status" hidden></span>
+            <button id="preview-fix-missing" hidden></button>
+            <span id="preview-return" role="status" hidden></span>
+            <span id="output-warning" role="status"></span>
+            <output id="preview-filenames"></output>
+        </div>
         <span id="preview-jpg-unavailable" hidden>このブラウザーはJPGのフォルダー保存に対応していません。PDFで保存できます。</span>
     </div>
     <section id="preview-overview" aria-label="出力ページ一覧" hidden></section>
     <div id="preview-stage" aria-busy="false">
         <canvas id="preview-canvas" aria-label="出力ページの配置"></canvas>
+        <div id="preview-selection" aria-hidden="true" hidden></div>
     </div>
     <p id="preview-status" role="status"></p>
     <div class="preview-footer">
@@ -706,7 +716,7 @@
     </div>
 </dialog>
 
-<script src="output.js?v=20261211-6"></script>
+<script src="output.js?v=20261213-1"></script>
 <script>
     // 状態管理
     const state = {
@@ -869,22 +879,15 @@
     }).observe(toolbar);
 
     // 出力範囲トグルボタンイベント
-    btnScopeAll.addEventListener('click', () => {
-        state.exportScope = 'all';
-        btnScopeAll.classList.add('active');
-        btnScopeCurrent.classList.remove('active');
-        btnScopeAll.setAttribute('aria-pressed', 'true');
-        btnScopeCurrent.setAttribute('aria-pressed', 'false');
-        syncPageTools();
-    });
-    btnScopeCurrent.addEventListener('click', () => {
-        state.exportScope = 'current';
-        btnScopeCurrent.classList.add('active');
-        btnScopeAll.setAttribute('aria-pressed', 'false');
-        btnScopeCurrent.setAttribute('aria-pressed', 'true');
-        btnScopeAll.classList.remove('active');
-        syncPageTools();
-    });
+    function setExportScope(scope) {
+        state.exportScope = scope;
+        for (const [button, value] of [[btnScopeAll, 'all'], [btnScopeCurrent, 'current']]) {
+            button.classList.toggle('active', scope === value);
+            button.setAttribute('aria-pressed', String(scope === value));
+        }
+    }
+    btnScopeAll.addEventListener('click', () => { setExportScope('all'); syncPageTools(); });
+    btnScopeCurrent.addEventListener('click', () => { setExportScope('current'); syncPageTools(); });
 
     // --- ズーム右クリックメニュー ---
     function openZoomMenu(e) {
@@ -1440,8 +1443,8 @@
     }
 
 </script>
-<script src="documents.js?v=20261211-6"></script>
-<script src="pages.js?v=20261211-6"></script>
-<script src="preview.js?v=20261211-6"></script>
+<script src="documents.js?v=20261213-1"></script>
+<script src="pages.js?v=20261213-1"></script>
+<script src="preview.js?v=20261213-1"></script>
 </body>
 </html>
